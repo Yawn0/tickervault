@@ -1,0 +1,12 @@
+# Personal local watchlist data & rolling backups
+data/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*.log
