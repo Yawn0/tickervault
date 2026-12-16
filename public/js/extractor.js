@@ -14,11 +14,13 @@ export const TRADINGVIEW_EXTRACTOR_SCRIPT = `(async () => {
   }
 
   const scroller =
+    wrap.querySelector('[class*="listContainer-"]') ||
     [...wrap.querySelectorAll('div')].find(el => {
       const s = getComputedStyle(el);
-      return (s.overflowY === 'auto' || s.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 2;
+      return (s.overflowY === 'auto' || s.overflowY === 'scroll') &&
+             el.scrollHeight > el.clientHeight + 2 &&
+             Boolean(el.querySelector('[data-symbol-full]'));
     }) ||
-    wrap.querySelector('[class*="listContainer-"]') ||
     wrap;
 
   const listBtn = document.querySelector('[data-name="watchlists-button"], [data-name="watchlists-dialog-button"]');
@@ -70,6 +72,18 @@ export const TRADINGVIEW_EXTRACTOR_SCRIPT = `(async () => {
     } catch { return ''; }
   };
 
+  const isOverlayClone = (el) => {
+    if (!el) return true;
+    if (typeof el.className === 'string' && el.className.includes('stuck-')) return true;
+    if (el.closest('[class*="sticky-"]')) return true;
+    let cur = el;
+    while (cur && cur !== scroller && cur !== wrap) {
+      if (cur.style && cur.style.pointerEvents === 'none') return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  };
+
   const getSlotTop = (el) => {
     let cur = el;
     while (cur && cur !== scroller && cur !== wrap) {
@@ -82,9 +96,59 @@ export const TRADINGVIEW_EXTRACTOR_SCRIPT = `(async () => {
     return null;
   };
 
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const step = Math.max(120, Math.floor((scroller.clientHeight || 300) * 0.6));
+
+  // Pass 1: Auto-expand any collapsed sections so all rows mount before reading coordinates
+  const autoExpanded = [];
+  const expandVisibleCollapsed = async () => {
+    const scrollerRect = scroller.getBoundingClientRect();
+    const seps = [...wrap.querySelectorAll('[class*="separator-"][data-collapsed="true"]')];
+    let expandedAny = false;
+    for (const sep of seps) {
+      if (isOverlayClone(sep)) continue;
+      const target = sep.querySelector('[class*="innerWrapper-"]') || sep;
+      const rect = target.getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 10) continue;
+      if (rect.bottom < scrollerRect.top || rect.top > scrollerRect.bottom) continue;
+      const labelEl = sep.querySelector('[class*="label-"]');
+      const title = ((labelEl ? labelEl.textContent : sep.textContent) || '').trim();
+      target.dispatchEvent(new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        clientX: rect.left + 22,
+        clientY: rect.top + rect.height / 2
+      }));
+      await sleep(200);
+      if (sep.getAttribute('data-collapsed') !== 'true') {
+        if (title && !autoExpanded.includes(title)) autoExpanded.push(title);
+        expandedAny = true;
+      }
+    }
+    return expandedAny;
+  };
+
+  scroller.scrollTop = 0;
+  await sleep(160);
+  await expandVisibleCollapsed();
+  let expandSafety = 0;
+  while (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2 && expandSafety < 250) {
+    const prevTop = scroller.scrollTop;
+    scroller.scrollTop = Math.min(scroller.scrollHeight, prevTop + step);
+    await sleep(120);
+    await expandVisibleCollapsed();
+    if (scroller.scrollTop === prevTop) break;
+    expandSafety++;
+  }
+  scroller.scrollTop = scroller.scrollHeight;
+  await sleep(140);
+  await expandVisibleCollapsed();
+
+  // Pass 2: Collect all section headers and symbol rows with stable top coordinates
   const collectVisible = () => {
     wrap.querySelectorAll('[class*="separator-"]:not([class*="stuck-"])').forEach(sep => {
-      if (sep.closest('[class*="sticky-"]')) return;
+      if (isOverlayClone(sep)) return;
       const top = getSlotTop(sep);
       if (top === null) return;
       const labelEl = sep.querySelector('[class*="label-"]');
@@ -100,6 +164,7 @@ export const TRADINGVIEW_EXTRACTOR_SCRIPT = `(async () => {
     });
 
     wrap.querySelectorAll('[data-symbol-full]').forEach(row => {
+      if (isOverlayClone(row)) return;
       const top = getSlotTop(row);
       if (top === null) return;
       const fullSymbol = (row.getAttribute('data-symbol-full') || '').trim();
@@ -119,15 +184,12 @@ export const TRADINGVIEW_EXTRACTOR_SCRIPT = `(async () => {
     });
   };
 
-  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  const step = Math.max(120, Math.floor((scroller.clientHeight || 300) * 0.65));
-
   scroller.scrollTop = 0;
-  await sleep(160);
+  await sleep(200);
   collectVisible();
 
   let safety = 0;
-  while (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2 && safety < 300) {
+  while (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2 && safety < 350) {
     const prevTop = scroller.scrollTop;
     scroller.scrollTop = Math.min(scroller.scrollHeight, prevTop + step);
     await sleep(140);
@@ -136,7 +198,7 @@ export const TRADINGVIEW_EXTRACTOR_SCRIPT = `(async () => {
     safety++;
   }
   scroller.scrollTop = scroller.scrollHeight;
-  await sleep(140);
+  await sleep(160);
   collectVisible();
   scroller.scrollTop = savedScrollTop;
 
@@ -160,9 +222,24 @@ export const TRADINGVIEW_EXTRACTOR_SCRIPT = `(async () => {
 
   const symbolCount = payload.items.filter(i => i.type === 'symbol').length;
   const secCount = payload.items.filter(i => i.type === 'section').length;
-  console.log('%c[TickerVault] Extracted ' + symbolCount + ' tickers across ' + secCount + ' sections from "' + watchlistName + '".', 'color:#2962ff;font-weight:bold;font-size:13px');
+  const secSummary = [];
+  let curSecName = '(Ungrouped)';
+  const secMap = new Map();
+  for (const it of payload.items) {
+    if (it.type === 'section') {
+      curSecName = it.title;
+      if (!secMap.has(curSecName)) secMap.set(curSecName, 0);
+    } else if (it.type === 'symbol') {
+      secMap.set(curSecName, (secMap.get(curSecName) || 0) + 1);
+    }
+  }
+  secMap.forEach((cnt, name) => secSummary.push(name + ' (' + cnt + ')'));
+  console.log('%c[TickerVault] Extracted ' + symbolCount + ' tickers across ' + secCount + ' sections from "' + watchlistName + '": ' + secSummary.join(', '), 'color:#2962ff;font-weight:bold;font-size:13px');
+  if (autoExpanded.length) {
+    console.log('[TickerVault] Auto-expanded sections during scan:', autoExpanded.join(', '));
+  }
   if (collapsedSections.length) {
-    console.warn('[TickerVault] Note: Collapsed sections may hide rows:', collapsedSections.join(', '));
+    console.warn('[TickerVault] Note: These sections remained collapsed and may hide rows:', collapsedSections.join(', '));
   }
 
   if (copied) {
@@ -194,7 +271,7 @@ const VALID_FLAGS = new Set(FLAG_COLORS.map(f => f.id));
  * Parse arbitrary user input into either a full TickerVault backup or a structured watchlist import.
  */
 export function parseImportText(rawText) {
-  const trimmed = String(rawText || '').trim();
+  const trimmed = String(rawText || '').replace(/^\uFEFF/, '').trim();
   if (!trimmed) {
     return { ok: false, error: 'Paste extracted JSON, a TradingView .txt export, or a list of tickers.' };
   }
@@ -396,7 +473,7 @@ function parsePlainOrTradingViewTxt(text) {
     for (const rawToken of tokens) {
       const tok = rawToken.trim();
       if (!tok) continue;
-      if (tok.startsWith('###')) {
+      if (tok.startsWith('#')) {
         currentSection = ensureSection(tok.replace(/^#+\s*/, ''));
         continue;
       }

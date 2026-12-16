@@ -54,12 +54,12 @@ export function normalizeSymbol(rawInput) {
     }
   }
 
-  // Strip surrounding quotes or trailing punctuation
-  raw = raw.replace(/^["'`\s]+|["'`\s;]+$/g, '');
-  if (!raw || raw.startsWith('###')) return null;
+  // Strip surrounding quotes, UTF-8 BOM, or trailing punctuation
+  raw = raw.replace(/^\uFEFF/, '').replace(/^["'`\s]+|["'`\s;]+$/g, '');
+  if (!raw || raw.startsWith('#')) return null;
 
   const upper = raw.toUpperCase();
-  if (!/^[A-Z0-9._!:/\-+=^$]+$/.test(upper)) return null;
+  if (!/^[A-Z0-9._!:/\-+=^$()*&%]+$/.test(upper)) return null;
 
   if (upper.includes(':')) {
     const idx = upper.indexOf(':');
@@ -269,8 +269,9 @@ export class StatePersistence {
   }
 
   async load() {
-    // 1. Check local server first
-    if (location.protocol === 'http:' || location.protocol === 'https:') {
+    // 1. Check local Python server only on localhost/127.0.0.1
+    const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (isLocalHost && (location.protocol === 'http:' || location.protocol === 'https:')) {
       try {
         const healthRes = await fetch('/api/health', { cache: 'no-store' });
         if (healthRes.ok) {

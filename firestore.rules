@@ -1,0 +1,297 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — TickerVault (Cloud Firestore Standard)
+// ===============================================================
+//
+// Authentication: Firebase Auth (Google Sign-In).
+// All user data is strictly isolated per authenticated user UID.
+// No PII (email, phone, address) is stored in Firestore documents.
+//
+// Collection: users
+// Document ID: {uid} (must equal request.auth.uid)
+// Operations: get, create, update, delete (list is explicitly denied
+//   to prevent user enumeration).
+// Fields:
+//   - version: int (required, immutable, must equal 1) - schema version
+//   - activeView: string (required, length 1..100) - active watchlist ID or 'all'
+//   - hasImportedFromTV: bool (required) - whether user imported from TradingView
+//   - watchlistOrder: list<string> (required, size 0..200; entries length 1..100) - ordered watchlist IDs
+//   - settings: map (required, exact keys allowlist) - user preferences:
+//       - chartBaseUrl: string (required, length 1..500, matches ^https?://.*)
+//       - defaultInterval: string (required, length 0..10)
+//       - tabBehavior: string (required, enum: 'reuse' | 'new')
+//       - mode: string (required, enum: 'direct' | 'preview')
+//       - theme: string (required, enum: 'dark' | 'light')
+//       - sortBy: string (required, enum: 'manual' | 'symbol' | 'exchange' | 'flag' | 'recent')
+//       - bannerDismissed: bool (required)
+//   - updatedAt: timestamp (required, must equal request.time via serverTimestamp())
+//
+// Subcollection: users/{uid}/watchlists
+// Document ID: {watchlistId} (must match document's `id` field)
+// Operations: read (get + list for onSnapshot), create, update, delete (owner-only).
+// Fields:
+//   - id: string (required, immutable, length 1..100, must equal {watchlistId})
+//   - name: string (required, length 1..120) - watchlist display name
+//   - createdAt: string (required, immutable, length 1..64) - ISO 8601 creation timestamp string
+//   - updatedAt: timestamp (required, must equal request.time via serverTimestamp())
+//   - sections: list<map> (required, size 1..200) - collapsible section definitions
+//       - Note: boundary elements (first & last) are validated in O(1) for schema
+//         { id: string(1..100), name: string(1..200), collapsed: bool }.
+//   - items: list<map> (required, size 0..3000) - ticker entries in this watchlist
+//       - Note: Firestore Rules CEL does not support arbitrary loops over up to 3,000 items;
+//         rules enforce list type, size bounds (0..3000), and O(1) boundary element validation
+//         (first & last) against the ticker schema. Firestore's native 1 MiB document cap also applies.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path scoped to userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify uid field hasn't been spoofed on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required top-level fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate top-level document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that a map contains all and only the specified keys
+    function isValidExactMap(mapData, allowedKeys) {
+      return mapData is map &&
+             mapData.keys().hasAll(allowedKeys) &&
+             mapData.keys().hasOnly(allowedKeys);
+    }
+
+    // Validate that immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string type and inclusive length bounds
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    // Validate HTTP(S) URL format and length bounds
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() >= 1 &&
+             url.size() <= 500 &&
+             url.matches('^https?://.*');
+    }
+
+    // Validate list type and inclusive size bounds
+    function isValidList(listData, minSize, maxSize) {
+      return listData is list &&
+             listData.size() >= minSize &&
+             listData.size() <= maxSize;
+    }
+
+    // Validate server-assigned timestamp (written via serverTimestamp())
+    function isServerTimestamp(ts) {
+      return ts is timestamp && ts == request.time;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidSettings(settings) {
+      let allowedKeys = [
+        'chartBaseUrl',
+        'defaultInterval',
+        'tabBehavior',
+        'mode',
+        'theme',
+        'sortBy',
+        'bannerDismissed'
+      ];
+      return isValidExactMap(settings, allowedKeys) &&
+             isValidUrl(settings.chartBaseUrl) &&
+             isValidString(settings.defaultInterval, 0, 10) &&
+             settings.tabBehavior is string &&
+             settings.tabBehavior in ['reuse', 'new'] &&
+             settings.mode is string &&
+             settings.mode in ['direct', 'preview'] &&
+             settings.theme is string &&
+             settings.theme in ['dark', 'light'] &&
+             settings.sortBy is string &&
+             settings.sortBy in ['manual', 'symbol', 'exchange', 'flag', 'recent'] &&
+             settings.bannerDismissed is bool;
+    }
+
+    function isValidWatchlistIdEntry(val) {
+      return isValidString(val, 1, 100);
+    }
+
+    function isValidUserVault(data) {
+      let allowedFields = [
+        'version',
+        'activeView',
+        'hasImportedFromTV',
+        'watchlistOrder',
+        'settings',
+        'updatedAt'
+      ];
+      return hasRequiredFields(allowedFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             data.version is int &&
+             data.version == 1 &&
+             isValidString(data.activeView, 1, 100) &&
+             data.hasImportedFromTV is bool &&
+             isValidList(data.watchlistOrder, 0, 200) &&
+             (data.watchlistOrder.size() == 0 ||
+               (isValidWatchlistIdEntry(data.watchlistOrder[0]) &&
+                (data.watchlistOrder.size() == 1 ||
+                 isValidWatchlistIdEntry(data.watchlistOrder[data.watchlistOrder.size() - 1])))) &&
+             isValidSettings(data.settings) &&
+             isServerTimestamp(data.updatedAt);
+    }
+
+    function isValidSection(sec) {
+      let allowedKeys = ['id', 'name', 'collapsed'];
+      return isValidExactMap(sec, allowedKeys) &&
+             isValidString(sec.id, 1, 100) &&
+             isValidString(sec.name, 1, 200) &&
+             sec.collapsed is bool;
+    }
+
+    function isValidTickerItem(item) {
+      let allowedKeys = [
+        'id',
+        'fullSymbol',
+        'exchange',
+        'symbol',
+        'description',
+        'sectionId',
+        'flag',
+        'tags',
+        'notes',
+        'createdAt',
+        'lastOpenedAt'
+      ];
+      return isValidExactMap(item, allowedKeys) &&
+             isValidString(item.id, 1, 100) &&
+             isValidString(item.fullSymbol, 1, 120) &&
+             isValidString(item.exchange, 0, 60) &&
+             isValidString(item.symbol, 1, 100) &&
+             isValidString(item.description, 0, 500) &&
+             isValidString(item.sectionId, 1, 100) &&
+             (item.flag == null ||
+               (item.flag is string &&
+                item.flag in ['red', 'blue', 'green', 'orange', 'purple', 'cyan', 'pink'])) &&
+             isValidList(item.tags, 0, 50) &&
+             (item.tags.size() == 0 ||
+               (isValidString(item.tags[0], 0, 100) &&
+                (item.tags.size() == 1 ||
+                 isValidString(item.tags[item.tags.size() - 1], 0, 100)))) &&
+             isValidString(item.notes, 0, 20000) &&
+             isValidString(item.createdAt, 1, 64) &&
+             (item.lastOpenedAt == null || isValidString(item.lastOpenedAt, 1, 64));
+    }
+
+    function isValidWatchlist(data, watchlistId) {
+      let allowedFields = [
+        'id',
+        'name',
+        'createdAt',
+        'updatedAt',
+        'sections',
+        'items'
+      ];
+      return hasRequiredFields(allowedFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             isValidString(data.id, 1, 100) &&
+             data.id == watchlistId &&
+             isValidString(data.name, 1, 120) &&
+             isValidString(data.createdAt, 1, 64) &&
+             isServerTimestamp(data.updatedAt) &&
+             isValidList(data.sections, 1, 200) &&
+             isValidSection(data.sections[0]) &&
+             (data.sections.size() == 1 ||
+              isValidSection(data.sections[data.sections.size() - 1])) &&
+             isValidList(data.items, 0, 3000) &&
+             (data.items.size() == 0 ||
+               (isValidTickerItem(data.items[0]) &&
+                (data.items.size() == 1 ||
+                 isValidTickerItem(data.items[data.items.size() - 1]))));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User vault settings & watchlist ordering document
+    match /users/{uid} {
+      // Owner-only single-document reads; collection listing is denied to prevent enumeration
+      allow get: if isOwner(uid);
+      allow list: if false;
+
+      allow create: if isOwner(uid) &&
+                       uidUnchanged() &&
+                       isValidUserVault(request.resource.data);
+
+      allow update: if isOwner(uid) &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['version']) &&
+                       isValidUserVault(request.resource.data);
+
+      allow delete: if isOwner(uid);
+
+      // User's watchlists subcollection (one document per watchlist)
+      match /watchlists/{watchlistId} {
+        // Owner-only get & list (supports collection onSnapshot)
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+                         uidUnchanged() &&
+                         isValidWatchlist(request.resource.data, watchlistId);
+
+        allow update: if isOwner(uid) &&
+                         uidNotModified() &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+                         request.resource.data.id == resource.data.id &&
+                         request.resource.data.createdAt == resource.data.createdAt &&
+                         isValidWatchlist(request.resource.data, watchlistId);
+
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Explicit default deny for all other paths and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

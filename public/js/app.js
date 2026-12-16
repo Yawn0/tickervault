@@ -16,6 +16,7 @@ import {
 } from './store.js';
 import { TRADINGVIEW_EXTRACTOR_SCRIPT, parseImportText } from './extractor.js';
 import { TradingViewChartPreview } from './chart-widget.js';
+import { CloudSync } from './cloud.js';
 
 const FLAG_ORDER = Object.fromEntries(FLAG_COLORS.map((f, idx) => [f.id, idx]));
 
@@ -42,6 +43,13 @@ const el = {
   closeSidebarBtn: document.getElementById('closeSidebarBtn'),
   totalTickerBadge: document.getElementById('totalTickerBadge'),
   sidebarImportBtn: document.getElementById('sidebarImportBtn'),
+  googleSignInBtn: document.getElementById('googleSignInBtn'),
+  accountCard: document.getElementById('accountCard'),
+  accountAvatar: document.getElementById('accountAvatar'),
+  accountAvatarFallback: document.getElementById('accountAvatarFallback'),
+  accountName: document.getElementById('accountName'),
+  accountEmail: document.getElementById('accountEmail'),
+  signOutBtn: document.getElementById('signOutBtn'),
   allTickersNav: document.getElementById('allTickersNav'),
   allTickersCount: document.getElementById('allTickersCount'),
   watchlistNav: document.getElementById('watchlistNav'),
@@ -144,8 +152,31 @@ const el = {
 };
 
 const persistence = new StatePersistence((syncState, label) => {
+  if (cloudSync.user) return; // Cloud sync drives status indicator when signed in
   el.syncStatus.dataset.state = syncState;
   el.syncStatus.querySelector('.sync-label').textContent = label;
+});
+
+const cloudSync = new CloudSync({
+  onUserChange: (user) => {
+    renderAccountCard(user);
+    if (!user) {
+      el.syncStatus.dataset.state = 'saved';
+      el.syncStatus.querySelector('.sync-label').textContent = persistence.serverAvailable
+        ? 'Saved to disk'
+        : 'Local browser only';
+    }
+  },
+  onRemoteState: (remoteState) => {
+    state = remoteState;
+    persistence.scheduleSave(state);
+    renderAll();
+  },
+  onStatusChange: (syncState, label) => {
+    el.syncStatus.dataset.state = syncState;
+    el.syncStatus.querySelector('.sync-label').textContent = label;
+  },
+  onToast: (msg, opts) => showToast(msg, opts),
 });
 
 const chartPreview = new TradingViewChartPreview(el.previewChartWrap);
@@ -156,6 +187,37 @@ const chartPreview = new TradingViewChartPreview(el.previewChartWrap);
 
 function save() {
   persistence.scheduleSave(state);
+  if (cloudSync.user) {
+    cloudSync.scheduleSave(state);
+  }
+}
+
+function renderAccountCard(user) {
+  if (!user) {
+    el.googleSignInBtn.classList.remove('hidden');
+    el.accountCard.classList.add('hidden');
+    return;
+  }
+  el.googleSignInBtn.classList.add('hidden');
+  el.accountCard.classList.remove('hidden');
+  const displayName = user.displayName || user.email || 'Google Account';
+  el.accountName.textContent = displayName;
+  el.accountEmail.textContent = user.email || '';
+
+  if (user.photoURL) {
+    el.accountAvatar.src = user.photoURL;
+    el.accountAvatar.classList.remove('hidden');
+    el.accountAvatarFallback.classList.add('hidden');
+    el.accountAvatar.onerror = () => {
+      el.accountAvatar.classList.add('hidden');
+      el.accountAvatarFallback.textContent = displayName.slice(0, 1).toUpperCase();
+      el.accountAvatarFallback.classList.remove('hidden');
+    };
+  } else {
+    el.accountAvatar.classList.add('hidden');
+    el.accountAvatarFallback.textContent = displayName.slice(0, 1).toUpperCase();
+    el.accountAvatarFallback.classList.remove('hidden');
+  }
 }
 
 function getActiveWatchlist() {
@@ -1885,10 +1947,12 @@ function openSettingsDialog() {
   el.settingsBaseUrl.value = state.settings.chartBaseUrl;
   el.settingsInterval.value = state.settings.defaultInterval || '';
   el.settingsTabBehavior.value = state.settings.tabBehavior || 'reuse';
-  if (persistence.serverAvailable && persistence.storagePath) {
-    el.storagePathNote.textContent = `Watchlists auto-save to ${persistence.storagePath} (with automatic backup).`;
+  if (cloudSync.user) {
+    el.storagePathNote.textContent = `Signed in as ${cloudSync.user.email || cloudSync.user.displayName} — watchlists sync in real time via Firebase Cloud Firestore across all your devices.`;
+  } else if (persistence.serverAvailable && persistence.storagePath) {
+    el.storagePathNote.textContent = `Watchlists auto-save to ${persistence.storagePath} (with automatic backup). Sign in with Google to also sync across devices.`;
   } else {
-    el.storagePathNote.textContent = 'Watchlists auto-save in browser localStorage. Start server.py to also persist directly to data/watchlists.json.';
+    el.storagePathNote.textContent = 'Watchlists save in this browser. Sign in with Google in the sidebar to sync across all your devices.';
   }
   el.settingsDialog.showModal();
 }
@@ -2103,6 +2167,8 @@ function wireEvents() {
   });
 
   // Banner & Import triggers
+  el.googleSignInBtn.addEventListener('click', () => cloudSync.signInWithGoogle());
+  el.signOutBtn.addEventListener('click', () => cloudSync.signOutUser());
   el.sidebarImportBtn.addEventListener('click', () => openImportDialog('extractor'));
   el.bannerImportBtn.addEventListener('click', () => openImportDialog('extractor'));
   el.dismissBannerBtn.addEventListener('click', () => {
@@ -2253,6 +2319,7 @@ async function init() {
   wireEvents();
   state = await persistence.load();
   renderAll();
+  await cloudSync.init(() => state);
 }
 
 init();

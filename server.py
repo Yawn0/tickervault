@@ -187,7 +187,8 @@ def main() -> int:
         print(f"Error: could not bind to http://{args.host}:{args.port} ({exc})", file=sys.stderr)
         return 1
 
-    url = f"http://{args.host}:{args.port}/"
+    display_host = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
+    url = f"http://{display_host}:{args.port}/"
     print(f"TickerVault running at {url}")
     print(f"Watchlists saved to: {STATE_FILE}")
     print("Press Ctrl+C to stop.")

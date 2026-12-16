@@ -1,0 +1,47 @@
+{
+  "hosting": {
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "js/firebase-config.local.js"
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(js|css)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  },
+  "firestore": {
+    "database": "(default)",
+    "location": "eur3",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "TickerVault",
+        "supportEmail": "leonardotocchet@gmail.com",
+        "authorizedRedirectUris": [
+          "https://tickervault-yawn0.firebaseapp.com/__/auth/handler",
+          "https://tickervault-yawn0.web.app/__/auth/handler",
+          "http://localhost:8765"
+        ]
+      }
+    }
+  }
+}
