@@ -222,8 +222,18 @@
           </div>
         </main>
 
-        <!-- Optional Split Chart Preview & Notes Drawer -->
-        <section class="preview-pane hidden" id="previewPane" aria-label="Live chart preview and notes">
+        <div
+          class="split-resizer hidden"
+          id="splitResizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize watchlist and chart panels"
+          tabindex="0"
+          title="Drag to resize · Double-click to reset"
+        ></div>
+
+        <!-- Optional Split Chart Preview Pane -->
+        <section class="preview-pane hidden" id="previewPane" aria-label="Live chart preview">
           <div class="preview-header">
             <div class="preview-symbol-meta">
               <button type="button" class="flag-dot-btn" id="previewFlagBtn" title="Set color flag" aria-label="Set color flag"></button>
@@ -254,14 +264,6 @@
             <div class="preview-empty-state" id="previewEmptyState">
               <p>Select any ticker from your watchlist to load a live TradingView chart here.</p>
             </div>
-          </div>
-
-          <div class="preview-notes-bar">
-            <div class="preview-notes-header">
-              <label for="previewNotesInput">Quick Notes &amp; Levels</label>
-              <span class="preview-notes-status" id="previewNotesStatus"></span>
-            </div>
-            <textarea id="previewNotesInput" rows="3" placeholder="Add thesis, key price levels, earnings dates, or reminders..."></textarea>
           </div>
         </section>
       </div>

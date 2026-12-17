@@ -770,7 +770,7 @@ code {
 }
 
 .content-split.with-preview {
-  grid-template-columns: minmax(340px, 430px) 1fr;
+  grid-template-columns: clamp(250px, var(--split-list-width, 400px), calc(100% - 330px)) 6px minmax(320px, 1fr);
 }
 
 .list-pane {
@@ -780,8 +780,50 @@ code {
   min-width: 0;
 }
 
-.content-split.with-preview .list-pane {
-  border-right: 1px solid var(--border-subtle);
+.split-resizer {
+  position: relative;
+  width: 6px;
+  background: var(--border-subtle);
+  cursor: col-resize;
+  flex-shrink: 0;
+  transition: background 120ms ease;
+  touch-action: none;
+  z-index: 5;
+}
+
+.split-resizer::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 36px;
+  border-radius: 99px;
+  background: var(--border-strong);
+  transform: translate(-50%, -50%);
+  transition: background 120ms ease, height 120ms ease;
+}
+
+.split-resizer:hover,
+.split-resizer:focus-visible,
+.split-resizer.active {
+  background: var(--accent-soft);
+}
+
+.split-resizer:hover::after,
+.split-resizer:focus-visible::after,
+.split-resizer.active::after {
+  background: var(--accent);
+  height: 56px;
+}
+
+body.is-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+body.is-resizing .preview-chart-wrap iframe {
+  pointer-events: none !important;
 }
 
 /* Quick Add Bar */
@@ -1572,45 +1614,6 @@ code {
   height: 100%;
 }
 
-.preview-notes-bar {
-  padding: 10px 14px 12px;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
-  flex-shrink: 0;
-}
-
-.preview-notes-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 5px;
-}
-
-.preview-notes-header label {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-}
-
-.preview-notes-status {
-  font-size: 11px;
-  color: var(--success);
-}
-
-.preview-notes-bar textarea {
-  width: 100%;
-  resize: vertical;
-  min-height: 58px;
-  max-height: 160px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-default);
-  background: var(--bg-input);
-  font-size: 12.5px;
-}
-
 /* ==========================================================================
    Buttons & Inputs
    ========================================================================== */
@@ -2145,12 +2148,29 @@ dialog.modal::backdrop {
 @media (max-width: 960px) {
   .content-split.with-preview {
     grid-template-columns: 1fr;
-    grid-template-rows: 45% 55%;
+    grid-template-rows: var(--split-list-height, 44%) 6px minmax(220px, 1fr);
   }
 
-  .content-split.with-preview .list-pane {
-    border-right: none;
-    border-bottom: 1px solid var(--border-subtle);
+  .split-resizer {
+    width: 100%;
+    height: 6px;
+    cursor: row-resize;
+  }
+
+  .split-resizer::after {
+    width: 36px;
+    height: 2px;
+  }
+
+  .split-resizer:hover::after,
+  .split-resizer:focus-visible::after,
+  .split-resizer.active::after {
+    width: 56px;
+    height: 2px;
+  }
+
+  body.is-resizing {
+    cursor: row-resize;
   }
 }
 
