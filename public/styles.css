@@ -778,6 +778,8 @@ code {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  container-type: inline-size;
+  container-name: listpane;
 }
 
 .split-resizer {
@@ -1341,6 +1343,7 @@ body.is-resizing .preview-chart-wrap iframe {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  overflow: hidden;
   text-decoration: none;
   color: inherit;
   padding: 2px 0;
@@ -1465,6 +1468,44 @@ body.is-resizing .preview-chart-wrap iframe {
   background: var(--accent);
   border-color: var(--accent);
   color: #ffffff;
+}
+
+/* Responsive rows based on actual list-pane width (smoothly adapts as Split Chart is resized!) */
+@container listpane (max-width: 660px) {
+  .metric-range,
+  .ticker-tags {
+    display: none;
+  }
+}
+
+@container listpane (max-width: 500px) {
+  .ticker-desc,
+  .launch-pill span,
+  .row-actions .row-secondary-action {
+    display: none;
+  }
+  .launch-pill {
+    padding: 0 6px;
+  }
+  .ticker-row {
+    gap: 6px;
+    padding: 7px 9px;
+  }
+  .metric-price {
+    min-width: 56px;
+    font-size: 12.5px;
+  }
+  .metric-chg {
+    min-width: 56px;
+    font-size: 11px;
+    padding: 2px 5px;
+  }
+}
+
+@container listpane (max-width: 360px) {
+  .exchange-pill {
+    display: none;
+  }
 }
 
 /* Compact row adjustments when Split Preview is active */
