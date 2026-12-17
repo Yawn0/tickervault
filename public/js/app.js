@@ -15,8 +15,18 @@ import {
   sanitizeState,
 } from './store.js';
 import { TRADINGVIEW_EXTRACTOR_SCRIPT, parseImportText } from './extractor.js';
-import { TradingViewChartPreview } from './chart-widget.js';
+import { TradingViewChartPreview, TradingViewQuotesTable } from './chart-widget.js';
 import { CloudSync } from './cloud.js';
+import {
+  QuoteManager,
+  formatPercent,
+  formatPrice,
+  formatVolume,
+  loadQuoteApiKeys,
+  saveQuoteApiKeys,
+} from './quotes.js';
+
+const SIDEBAR_COLLAPSED_KEY = 'tickervault_sidebar_collapsed_v1';
 
 const FLAG_ORDER = Object.fromEntries(FLAG_COLORS.map((f, idx) => [f.id, idx]));
 
@@ -35,11 +45,15 @@ let activeImportTab = 'extractor';
 let dragPayload = null;       // { watchlistId, tickerId }
 let confirmResolver = null;
 let notesSaveTimer = null;
+let quotesTableMode = false;
+let sidebarCollapsed = false;
+let quoteRefreshIntervalId = null;
 
 // DOM cache
 const el = {
+  appShell: document.getElementById('appShell'),
   sidebar: document.getElementById('sidebar'),
-  openSidebarBtn: document.getElementById('openSidebarBtn'),
+  toggleSidebarBtn: document.getElementById('toggleSidebarBtn'),
   closeSidebarBtn: document.getElementById('closeSidebarBtn'),
   totalTickerBadge: document.getElementById('totalTickerBadge'),
   sidebarImportBtn: document.getElementById('sidebarImportBtn'),
@@ -69,6 +83,13 @@ const el = {
   searchInput: document.getElementById('searchInput'),
   modeDirectBtn: document.getElementById('modeDirectBtn'),
   modePreviewBtn: document.getElementById('modePreviewBtn'),
+  modeQuotesBtn: document.getElementById('modeQuotesBtn'),
+  quotesTablePane: document.getElementById('quotesTablePane'),
+  quotesTableMount: document.getElementById('quotesTableMount'),
+  backToListBtn: document.getElementById('backToListBtn'),
+  refreshQuotesBtn: document.getElementById('refreshQuotesBtn'),
+  quotesStatusLabel: document.getElementById('quotesStatusLabel'),
+  previewLiveQuote: document.getElementById('previewLiveQuote'),
 
   importBanner: document.getElementById('importBanner'),
   bannerImportBtn: document.getElementById('bannerImportBtn'),
@@ -135,6 +156,8 @@ const el = {
   settingsBaseUrl: document.getElementById('settingsBaseUrl'),
   settingsInterval: document.getElementById('settingsInterval'),
   settingsTabBehavior: document.getElementById('settingsTabBehavior'),
+  settingsFinnhubKey: document.getElementById('settingsFinnhubKey'),
+  settingsTwelveDataKey: document.getElementById('settingsTwelveDataKey'),
   storagePathNote: document.getElementById('storagePathNote'),
   exportJsonBackupBtn: document.getElementById('exportJsonBackupBtn'),
   openImportFromSettingsBtn: document.getElementById('openImportFromSettingsBtn'),
@@ -178,6 +201,14 @@ const cloudSync = new CloudSync({
 });
 
 const chartPreview = new TradingViewChartPreview(el.previewChartWrap);
+const quotesTable = new TradingViewQuotesTable(el.quotesTableMount);
+
+const quoteManager = new QuoteManager(({ loading }) => {
+  el.refreshQuotesBtn.classList.toggle('loading', Boolean(loading));
+  updateQuotesStatusBadge();
+  renderTickerList();
+  renderPreviewPane();
+});
 
 // ============================================================================
 // Helpers
@@ -440,14 +471,82 @@ function getVisibleFlatRows() {
 // Rendering
 // ============================================================================
 
+function applySidebarState() {
+  el.appShell.classList.toggle('sidebar-collapsed', sidebarCollapsed);
+  el.toggleSidebarBtn.setAttribute('aria-expanded', String(!sidebarCollapsed));
+}
+
+function toggleSidebar() {
+  if (window.innerWidth <= 780) {
+    el.sidebar.classList.toggle('open');
+    return;
+  }
+  sidebarCollapsed = !sidebarCollapsed;
+  try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0'); } catch {}
+  applySidebarState();
+}
+
+function getScopedItems() {
+  if (state.activeView === 'all') {
+    return state.watchlists.flatMap(w => w.items);
+  }
+  const wl = getActiveWatchlist();
+  return wl ? wl.items : [];
+}
+
+function updateQuotesStatusBadge() {
+  const items = getScopedItems();
+  const resolvedCount = items.filter(it => quoteManager.get(it.fullSymbol)).length;
+  if (quoteManager.loading && resolvedCount === 0) {
+    el.quotesStatusLabel.textContent = 'Loading...';
+  } else if (items.length === 0) {
+    el.quotesStatusLabel.textContent = 'Live data';
+  } else {
+    el.quotesStatusLabel.textContent = `${resolvedCount}/${items.length} live`;
+  }
+}
+
+function triggerQuotesRefresh(force = false) {
+  const items = getScopedItems();
+  if (items.length === 0) return;
+  quoteManager.refreshForItems(items, { force });
+}
+
+function renderQuotesTableView() {
+  if (!quotesTableMode) return;
+  let groups = [];
+  if (state.activeView === 'all') {
+    groups = state.watchlists.map(wl => ({
+      name: wl.name,
+      items: wl.items.filter(it => matchesFilters(it, wl.name)),
+    }));
+  } else {
+    const wl = getActiveWatchlist();
+    if (wl) {
+      groups = wl.sections.map(sec => ({
+        name: sec.name,
+        items: wl.items.filter(it => it.sectionId === sec.id && matchesFilters(it, wl.name)),
+      }));
+    }
+  }
+  quotesTable.render(groups, { theme: state.settings.theme });
+}
+
 function renderAll() {
   applyTheme();
+  applySidebarState();
   renderSidebar();
   renderTopbar();
   renderQuickAddControls();
   renderSubbar();
-  renderTickerList();
-  renderPreviewPane();
+  updateQuotesStatusBadge();
+  if (quotesTableMode) {
+    renderQuotesTableView();
+  } else {
+    renderTickerList();
+    renderPreviewPane();
+    triggerQuotesRefresh(false);
+  }
 }
 
 function applyTheme() {
@@ -601,11 +700,14 @@ function renderTopbar() {
     el.listHeaderActions.classList.remove('hidden');
   }
 
-  const isPreview = state.settings.mode === 'preview';
-  el.modeDirectBtn.classList.toggle('active', !isPreview);
+  const isPreview = !quotesTableMode && state.settings.mode === 'preview';
+  el.modeDirectBtn.classList.toggle('active', !quotesTableMode && !isPreview);
   el.modePreviewBtn.classList.toggle('active', isPreview);
+  el.modeQuotesBtn.classList.toggle('active', quotesTableMode);
+  el.contentSplit.classList.toggle('hidden', quotesTableMode);
   el.contentSplit.classList.toggle('with-preview', isPreview);
   el.previewPane.classList.toggle('hidden', !isPreview);
+  el.quotesTablePane.classList.toggle('hidden', !quotesTableMode);
 
   const showBanner = !state.hasImportedFromTV && !state.settings.bannerDismissed;
   el.importBanner.classList.toggle('hidden', !showBanner);
@@ -1090,7 +1192,80 @@ function createTickerRow(watchlist, item, isAllView) {
 
   row.appendChild(link);
 
-  // 4. Right-hand Row Actions
+  // 4. Inline Live Quote Metrics (Last Price, Day % Change, Day Range)
+  const metrics = document.createElement('div');
+  metrics.className = 'ticker-metrics';
+  const q = quoteManager.get(item.fullSymbol);
+
+  if (q && q.price !== null && q.price !== undefined) {
+    const tooltipParts = [`Last: ${formatPrice(q.price, item)}`];
+    const pctStr = formatPercent(q.changePct);
+    if (pctStr) tooltipParts.push(`Chg: ${pctStr}`);
+    if (q.low !== null && q.high !== null && q.high > 0) {
+      tooltipParts.push(`Day Range: ${formatPrice(q.low, item)} – ${formatPrice(q.high, item)}`);
+    }
+    const volStr = formatVolume(q.volume);
+    if (volStr) tooltipParts.push(`Vol: ${volStr}`);
+    if (q.source) tooltipParts.push(`Source: ${q.source}`);
+    metrics.title = tooltipParts.join(' · ');
+
+    // Compact Day Low–High range indicator when high & low are available
+    if (q.low !== null && q.high !== null && q.high > q.low) {
+      const rangeWrap = document.createElement('span');
+      rangeWrap.className = 'metric-range';
+      const lowSpan = document.createElement('span');
+      lowSpan.textContent = formatPrice(q.low, item);
+      const track = document.createElement('span');
+      track.className = 'range-track';
+      const dot = document.createElement('span');
+      dot.className = 'range-dot';
+      const posPct = Math.max(0, Math.min(100, ((q.price - q.low) / (q.high - q.low)) * 100));
+      dot.style.left = `${posPct}%`;
+      track.appendChild(dot);
+      const highSpan = document.createElement('span');
+      highSpan.textContent = formatPrice(q.high, item);
+      rangeWrap.append(lowSpan, track, highSpan);
+      metrics.appendChild(rangeWrap);
+    }
+
+    const priceSpan = document.createElement('span');
+    priceSpan.className = 'metric-price';
+    priceSpan.textContent = formatPrice(q.price, item);
+    metrics.appendChild(priceSpan);
+
+    const chgSpan = document.createElement('span');
+    chgSpan.className = 'metric-chg';
+    if (pctStr) {
+      chgSpan.textContent = pctStr;
+      if (q.changePct > 0) chgSpan.classList.add('pos');
+      else if (q.changePct < 0) chgSpan.classList.add('neg');
+    } else {
+      chgSpan.textContent = q.marketState === 'ecb' ? 'ECB' : '—';
+    }
+    metrics.appendChild(chgSpan);
+  } else if (quoteManager.loading) {
+    const priceSpan = document.createElement('span');
+    priceSpan.className = 'metric-price';
+    priceSpan.style.color = 'var(--text-muted)';
+    priceSpan.textContent = '...';
+    metrics.appendChild(priceSpan);
+  } else {
+    const fallbackBtn = document.createElement('button');
+    fallbackBtn.type = 'button';
+    fallbackBtn.className = 'metric-empty-btn';
+    fallbackBtn.textContent = 'Live Quotes';
+    fallbackBtn.title = `No zero-key REST quote for ${item.fullSymbol}. Click for TradingView's 100% live table, or add a free Finnhub / Twelve Data key in Settings.`;
+    fallbackBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      quotesTableMode = true;
+      renderAll();
+    });
+    metrics.appendChild(fallbackBtn);
+  }
+
+  row.appendChild(metrics);
+
+  // 5. Right-hand Row Actions
   const actions = document.createElement('div');
   actions.className = 'row-actions';
 
@@ -1249,6 +1424,23 @@ function renderPreviewPane(preferredWatchlistId = null) {
     el.previewExchange.classList.add('hidden');
   }
   el.previewDesc.textContent = item.description || `${item.fullSymbol} · ${watchlist.name}`;
+
+  const pq = quoteManager.get(item.fullSymbol);
+  if (pq && pq.price !== null && pq.price !== undefined) {
+    el.previewLiveQuote.textContent = '';
+    el.previewLiveQuote.appendChild(document.createTextNode(`${formatPrice(pq.price, item)} `));
+    const pctStr = formatPercent(pq.changePct);
+    if (pctStr) {
+      const chg = document.createElement('span');
+      chg.textContent = pctStr;
+      if (pq.changePct > 0) chg.className = 'pos';
+      else if (pq.changePct < 0) chg.className = 'neg';
+      el.previewLiveQuote.appendChild(chg);
+    }
+    el.previewLiveQuote.classList.remove('hidden');
+  } else {
+    el.previewLiveQuote.classList.add('hidden');
+  }
 
   if (item.flag) {
     el.previewFlagBtn.dataset.flag = item.flag;
@@ -1949,6 +2141,9 @@ function openSettingsDialog() {
   el.settingsBaseUrl.value = state.settings.chartBaseUrl;
   el.settingsInterval.value = state.settings.defaultInterval || '';
   el.settingsTabBehavior.value = state.settings.tabBehavior || 'reuse';
+  const keys = loadQuoteApiKeys();
+  el.settingsFinnhubKey.value = keys.finnhubKey;
+  el.settingsTwelveDataKey.value = keys.twelveDataKey;
   if (cloudSync.user) {
     el.storagePathNote.textContent = `Signed in as ${cloudSync.user.email || cloudSync.user.displayName} — watchlists sync in real time via Firebase Cloud Firestore across all your devices.`;
   } else {
@@ -2013,8 +2208,21 @@ function handleGlobalKeydown(e) {
     return;
   }
 
+  if (e.key === '[') {
+    e.preventDefault();
+    toggleSidebar();
+    return;
+  }
+
+  if (e.key === 'r' || e.key === 'R') {
+    e.preventDefault();
+    triggerQuotesRefresh(true);
+    return;
+  }
+
   if (e.key === 'p' || e.key === 'P') {
     e.preventDefault();
+    quotesTableMode = false;
     state.settings.mode = state.settings.mode === 'preview' ? 'direct' : 'preview';
     save();
     renderAll();
@@ -2109,9 +2317,9 @@ function wireEvents() {
     }
   });
 
-  // Mobile sidebar
-  el.openSidebarBtn.addEventListener('click', () => el.sidebar.classList.add('open'));
-  el.closeSidebarBtn.addEventListener('click', closeMobileSidebar);
+  // Sidebar toggle (desktop collapse + mobile drawer)
+  el.toggleSidebarBtn.addEventListener('click', toggleSidebar);
+  el.closeSidebarBtn.addEventListener('click', toggleSidebar);
 
   // Sidebar navigation
   el.allTickersNav.addEventListener('click', () => {
@@ -2152,19 +2360,34 @@ function wireEvents() {
   el.searchInput.addEventListener('input', () => {
     searchQuery = el.searchInput.value.trim();
     renderSubbar();
-    renderTickerList();
+    if (quotesTableMode) {
+      renderQuotesTableView();
+    } else {
+      renderTickerList();
+    }
   });
 
   el.modeDirectBtn.addEventListener('click', () => {
+    quotesTableMode = false;
     state.settings.mode = 'direct';
     save();
     renderAll();
   });
   el.modePreviewBtn.addEventListener('click', () => {
+    quotesTableMode = false;
     state.settings.mode = 'preview';
     save();
     renderAll();
   });
+  el.modeQuotesBtn.addEventListener('click', () => {
+    quotesTableMode = true;
+    renderAll();
+  });
+  el.backToListBtn.addEventListener('click', () => {
+    quotesTableMode = false;
+    renderAll();
+  });
+  el.refreshQuotesBtn.addEventListener('click', () => triggerQuotesRefresh(true));
 
   // Banner & Import triggers
   el.googleSignInBtn.addEventListener('click', () => cloudSync.signInWithGoogle());
@@ -2289,9 +2512,15 @@ function wireEvents() {
     state.settings.chartBaseUrl = normalizeChartBaseUrl(el.settingsBaseUrl.value);
     state.settings.defaultInterval = el.settingsInterval.value;
     state.settings.tabBehavior = el.settingsTabBehavior.value;
+    saveQuoteApiKeys({
+      finnhubKey: el.settingsFinnhubKey.value,
+      twelveDataKey: el.settingsTwelveDataKey.value,
+    });
     save();
     el.settingsDialog.close();
+    quoteManager.clearCache();
     renderAll();
+    triggerQuotesRefresh(true);
     showToast('Settings saved', { tone: 'success' });
   });
   el.exportJsonBackupBtn.addEventListener('click', () => {
@@ -2316,10 +2545,23 @@ function wireEvents() {
 }
 
 async function init() {
+  try {
+    sidebarCollapsed = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    sidebarCollapsed = false;
+  }
   wireEvents();
   state = await persistence.load();
   renderAll();
   await cloudSync.init(() => state);
+
+  // Auto-refresh live quotes every 60 seconds while the tab is visible
+  clearInterval(quoteRefreshIntervalId);
+  quoteRefreshIntervalId = setInterval(() => {
+    if (!document.hidden && !quotesTableMode) {
+      triggerQuotesRefresh(true);
+    }
+  }, 60_000);
 }
 
 init();
