@@ -239,7 +239,7 @@ export const TRADINGVIEW_EXTRACTOR_SCRIPT = `(async () => {
     console.log('[TickerVault] Auto-expanded sections during scan:', autoExpanded.join(', '));
   }
   if (collapsedSections.length) {
-    console.warn('[TickerVault] Note: These sections remained collapsed and may hide rows:', collapsedSections.join(', '));
+    console.warn('[TickerVault] WARNING — These sections were collapsed in TradingView so their tickers could not be read:', collapsedSections.join(', '), '-> Expand all sections in TradingView and run this script again.');
   }
 
   if (copied) {

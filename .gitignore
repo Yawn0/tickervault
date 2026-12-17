@@ -1,18 +1,10 @@
-# Personal local watchlist data & rolling backups
+# Local backups / exports
 data/
-
-# Optional local-only Firebase config for localhost dev (Firebase Hosting uses /__/firebase/init.json)
-public/js/firebase-config.local.js
 
 # Firebase CLI local cache & debug logs
 .firebase/
 firebase-debug*.log
 firestore-debug*.log
-
-# Python cache
-__pycache__/
-*.pyc
-*.pyo
 
 # OS / editor artifacts
 .DS_Store

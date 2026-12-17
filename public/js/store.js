@@ -256,92 +256,24 @@ export function exportWatchlistToTradingViewTxt(watchlist) {
 }
 
 /**
- * Persistence coordinator:
- * - Tries /api/state (backed by data/watchlists.json on disk via server.py).
- * - Mirrors to localStorage so state is always instant and resilient even offline/file://.
+ * Local browser storage cache (instant hydration & offline fallback alongside Firebase Cloud Firestore).
  */
 export class StatePersistence {
   constructor(onStatusChange) {
     this.onStatusChange = onStatusChange;
-    this.serverAvailable = false;
-    this.storagePath = null;
-    this._saveTimer = null;
   }
 
   async load() {
-    // 1. Check local Python server only on localhost/127.0.0.1
-    const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    if (isLocalHost && (location.protocol === 'http:' || location.protocol === 'https:')) {
-      try {
-        const healthRes = await fetch('/api/health', { cache: 'no-store' });
-        if (healthRes.ok) {
-          const health = await healthRes.json();
-          if (health && health.ok) {
-            this.serverAvailable = true;
-            this.storagePath = health.storage || 'data/watchlists.json';
-          }
-        }
-      } catch {
-        this.serverAvailable = false;
-      }
-    }
-
-    if (this.serverAvailable) {
-      try {
-        const res = await fetch('/api/state', { cache: 'no-store' });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.exists && data.state) {
-            const clean = sanitizeState(data.state);
-            this._writeLocal(clean);
-            this._emit('saved', 'Saved to disk');
-            return clean;
-          }
-        }
-      } catch {
-        // Fall through to localStorage
-      }
-    }
-
-    // 2. Fallback to localStorage or starter state
     const localRaw = this._readLocal();
     const state = localRaw ? sanitizeState(localRaw) : createStarterState();
-
-    // Seed disk file if server is up and file didn't exist yet
-    if (this.serverAvailable) {
-      this.saveNow(state);
-    } else {
-      this._writeLocal(state);
-      this._emit('saved', 'Saved in browser');
-    }
+    this._writeLocal(state);
+    this._emit('saved', 'Local browser only');
     return state;
   }
 
   scheduleSave(state) {
     this._writeLocal(state);
-    if (!this.serverAvailable) {
-      this._emit('saved', 'Saved in browser');
-      return;
-    }
-    this._emit('saving', 'Saving...');
-    clearTimeout(this._saveTimer);
-    this._saveTimer = setTimeout(() => this.saveNow(state), 260);
-  }
-
-  async saveNow(state) {
-    this._writeLocal(state);
-    if (!this.serverAvailable) return;
-    try {
-      const res = await fetch('/api/state', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(state),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      this._emit('saved', 'Saved to disk');
-    } catch {
-      this._emit('error', 'Disk save failed (cached locally)');
-    }
+    this._emit('saved', 'Local browser only');
   }
 
   _readLocal() {

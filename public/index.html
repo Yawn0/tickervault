@@ -286,6 +286,10 @@
     <div class="modal-body">
       <!-- Tab 1: External TradingView Tab Extractor -->
       <div class="tab-panel" id="importTabExtractor">
+        <div class="callout-warning" role="note">
+          <strong>Important: Expand all sections (groups) in TradingView first.</strong>
+          TradingView hides tickers inside collapsed sections from the page DOM — keep every watchlist section open before running the script so every ticker and group is captured.
+        </div>
         <ol class="step-list">
           <li>
             <strong>Copy the extractor script</strong> — works on both <em>Free</em> and <em>Paid</em> TradingView accounts (even when TradingView's Export button is locked).
@@ -299,8 +303,8 @@
             <pre class="code-preview hidden" id="extractorScriptPreview"></pre>
           </li>
           <li>
-            <strong>Run it on your TradingView tab:</strong> Open your watchlist in your external browser (<a href="https://www.tradingview.com/chart/" target="_blank" rel="noopener noreferrer">tradingview.com/chart</a>), expand any collapsed sections, press <kbd>F12</kbd> → <strong>Console</strong>, paste (<kbd>Ctrl+V</kbd>), and press <kbd>Enter</kbd>.<br />
-            <span class="muted-note">If Chrome/Edge asks you to type <code>allow pasting</code> first, type it and press Enter, then paste. It auto-scrolls your watchlist and copies the extracted JSON (or displays a green <strong>Copy</strong> button on-page).</span>
+            <strong>Run it on your TradingView tab:</strong> Open your watchlist (<a href="https://www.tradingview.com/chart/" target="_blank" rel="noopener noreferrer">tradingview.com/chart</a>), make sure <strong>every section is expanded</strong>, press <kbd>F12</kbd> → <strong>Console</strong>, paste (<kbd>Ctrl+V</kbd>), and press <kbd>Enter</kbd>.<br />
+            <span class="muted-note">If Chrome/Edge asks you to type <code>allow pasting</code> first, type it and press Enter, then paste. The script auto-scrolls your watchlist, prints a per-section summary, and copies the JSON (or shows a green <strong>Copy</strong> button on-page).</span>
           </li>
           <li>
             <strong>Paste the extracted result below:</strong>
@@ -469,7 +473,7 @@
         <div class="backup-panel">
           <div>
             <strong>Data &amp; Backups</strong>
-            <p class="muted-note" id="storagePathNote">Watchlists save automatically to <code>data/watchlists.json</code> on your computer.</p>
+            <p class="muted-note" id="storagePathNote">Watchlists are saved in this browser. Sign in with Google to sync across all your devices.</p>
           </div>
           <div class="backup-actions">
             <button type="button" class="btn btn-ghost btn-sm" id="exportJsonBackupBtn">Download JSON Backup</button>

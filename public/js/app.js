@@ -162,9 +162,7 @@ const cloudSync = new CloudSync({
     renderAccountCard(user);
     if (!user) {
       el.syncStatus.dataset.state = 'saved';
-      el.syncStatus.querySelector('.sync-label').textContent = persistence.serverAvailable
-        ? 'Saved to disk'
-        : 'Local browser only';
+      el.syncStatus.querySelector('.sync-label').textContent = 'Local browser only';
     }
   },
   onRemoteState: (remoteState) => {
@@ -1705,7 +1703,7 @@ function evaluateImportInput() {
 
   const parsed = parseImportText(raw);
   lastParsedImport = parsed;
-  el.importParsePreview.classList.remove('hidden', 'error');
+  el.importParsePreview.classList.remove('hidden', 'error', 'warning');
 
   if (!parsed.ok) {
     el.importParsePreview.classList.add('error');
@@ -1733,8 +1731,12 @@ function evaluateImportInput() {
       return `${sec.name} (${cnt})`;
     })
     .join(', ');
-  const warn = parsed.collapsedSections?.length
-    ? ` — Warning: collapsed sections in TradingView (${parsed.collapsedSections.join(', ')}) may have hidden rows`
+  const hasCollapsed = Array.isArray(parsed.collapsedSections) && parsed.collapsedSections.length > 0;
+  if (hasCollapsed) {
+    el.importParsePreview.classList.add('warning');
+  }
+  const warn = hasCollapsed
+    ? ` — Collapsed in TradingView: ${parsed.collapsedSections.join(', ')}. Expand all sections in TradingView and re-run the script to include their tickers.`
     : '';
   el.importParsePreview.textContent = `Detected ${parsed.items.length} tickers across ${parsed.sections.length} ${secWord}${parsed.watchlistName ? ` from "${parsed.watchlistName}"` : ''}: ${breakdown}.${warn}`;
 
@@ -1949,10 +1951,8 @@ function openSettingsDialog() {
   el.settingsTabBehavior.value = state.settings.tabBehavior || 'reuse';
   if (cloudSync.user) {
     el.storagePathNote.textContent = `Signed in as ${cloudSync.user.email || cloudSync.user.displayName} — watchlists sync in real time via Firebase Cloud Firestore across all your devices.`;
-  } else if (persistence.serverAvailable && persistence.storagePath) {
-    el.storagePathNote.textContent = `Watchlists auto-save to ${persistence.storagePath} (with automatic backup). Sign in with Google to also sync across devices.`;
   } else {
-    el.storagePathNote.textContent = 'Watchlists save in this browser. Sign in with Google in the sidebar to sync across all your devices.';
+    el.storagePathNote.textContent = 'Watchlists are saved in this browser. Click "Sign in to Cloud Sync" in the sidebar to sync across all your devices.';
   }
   el.settingsDialog.showModal();
 }

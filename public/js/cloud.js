@@ -28,9 +28,8 @@ import {
 import { FLAG_COLORS, normalizeChartBaseUrl, sanitizeState } from './store.js';
 
 /**
- * Resolve Firebase web configuration dynamically without hardcoding keys in git:
- * 1. On Firebase Hosting (*.web.app / *.firebaseapp.com), loads the reserved `/__/firebase/init.json`.
- * 2. On localhost dev, falls back to optional gitignored `./firebase-config.local.js`.
+ * Load Firebase web configuration dynamically from Firebase Hosting's reserved `/__/firebase/init.json`
+ * (works automatically on *.web.app, *.firebaseapp.com, and `firebase emulators:start --only hosting`).
  */
 async function loadFirebaseConfig() {
   try {
@@ -45,21 +44,8 @@ async function loadFirebaseConfig() {
       }
     }
   } catch {
-    // Not running on Firebase Hosting — try local dev config below.
+    // Offline or not served from Firebase Hosting — continue in local browser mode.
   }
-
-  const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-  if (isLocal) {
-    try {
-      const mod = await import('./firebase-config.local.js');
-      if (mod?.LOCAL_FIREBASE_CONFIG?.apiKey) {
-        return mod.LOCAL_FIREBASE_CONFIG;
-      }
-    } catch {
-      // Optional local config not present.
-    }
-  }
-
   return null;
 }
 
