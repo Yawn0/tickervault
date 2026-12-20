@@ -246,6 +246,7 @@ export const TRADINGVIEW_EXTRACTOR_SCRIPT = `(async () => {
     console.log('%cCopied to clipboard! Switch to TickerVault and paste (Ctrl+V).', 'color:#089981;font-weight:bold');
   } else {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.textContent = 'Copy ' + symbolCount + ' Tickers for TickerVault';
     Object.assign(btn.style, {
       position: 'fixed', right: '20px', bottom: '20px', zIndex: '999999',
@@ -327,7 +328,10 @@ export function parseImportText(rawText) {
           });
         }
         if (items.length === 0) {
-          return { ok: false, error: 'JSON array contained no recognizable ticker symbols.' };
+          return {
+            ok: false,
+            error: 'JSON array contains no valid ticker symbols. Include strings like “NASDAQ:AAPL” or objects with a “symbol” field.',
+          };
         }
         return {
           ok: true,
@@ -393,7 +397,7 @@ function buildWatchlistFromExtractor(payload) {
   if (items.length === 0) {
     return {
       ok: false,
-      error: 'The extracted JSON had 0 symbols. Make sure the Watchlist panel is open and sections are expanded in TradingView.',
+      error: 'Extracted JSON contains 0 symbols. Open the Watchlist panel in TradingView, expand all groups, and run the script again.',
     };
   }
 
@@ -500,7 +504,7 @@ function parsePlainOrTradingViewTxt(text) {
   if (items.length === 0) {
     return {
       ok: false,
-      error: 'No valid tickers recognized. Examples: NASDAQ:AAPL, BINANCE:BTCUSDT, NVDA, or TradingView ###Section export.',
+      error: 'No valid tickers found. Enter symbols like NASDAQ:AAPL, BINANCE:BTCUSDT, or a TradingView ###Group export.',
     };
   }
 

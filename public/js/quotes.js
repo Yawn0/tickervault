@@ -143,12 +143,34 @@ function toBiquoteSymbol(item) {
   if (BIQUOTE_ALIASES[item.fullSymbol]) return BIQUOTE_ALIASES[item.fullSymbol];
   if (BIQUOTE_ALIASES[item.symbol]) return BIQUOTE_ALIASES[item.symbol];
   if (isCryptoItem(item)) {
-    const clean = item.symbol.replace(/\.P$/i, '');
-    return clean.endsWith('USDT') ? clean : clean;
+    return item.symbol.replace(/\.P$/i, '');
   }
   if (isForexItem(item)) return item.symbol.slice(0, 6);
   if (isUsEquity(item)) return item.symbol;
   return null;
+}
+
+function getUserLocale() {
+  return (typeof navigator !== 'undefined' && (navigator.languages?.[0] || navigator.language)) || 'en-US';
+}
+
+const numberFormatCache = new Map();
+
+function getNumberFormatter(key, options) {
+  const locale = getUserLocale();
+  const cacheKey = `${locale}::${key}`;
+  let fmt = numberFormatCache.get(cacheKey);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, options);
+    numberFormatCache.set(cacheKey, fmt);
+  }
+  return fmt;
+}
+
+export function formatCount(value) {
+  const n = Number(value);
+  if (Number.isNaN(n)) return '0';
+  return getNumberFormatter('count', { maximumFractionDigits: 0 }).format(n);
 }
 
 export function formatPrice(price, item = null) {
@@ -156,32 +178,39 @@ export function formatPrice(price, item = null) {
   const n = Number(price);
   const abs = Math.abs(n);
   if (item && isForexItem(item)) {
-    return n.toLocaleString('en-US', {
-      minimumFractionDigits: abs >= 50 ? 2 : 4,
-      maximumFractionDigits: abs >= 50 ? 3 : 5,
-    });
+    return abs >= 50
+      ? getNumberFormatter('fx_hi', { minimumFractionDigits: 2, maximumFractionDigits: 3 }).format(n)
+      : getNumberFormatter('fx_lo', { minimumFractionDigits: 4, maximumFractionDigits: 5 }).format(n);
   }
-  if (abs === 0) return '0.00';
-  if (abs < 0.01) return n.toLocaleString('en-US', { minimumFractionDigits: 5, maximumFractionDigits: 6 });
-  if (abs < 1) return n.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-  if (abs >= 1000) return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (abs === 0) {
+    return getNumberFormatter('std_2', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(0);
+  }
+  if (abs < 0.01) {
+    return getNumberFormatter('micro', { minimumFractionDigits: 5, maximumFractionDigits: 6 }).format(n);
+  }
+  if (abs < 1) {
+    return getNumberFormatter('sub_1', { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(n);
+  }
+  return getNumberFormatter('std_2', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 }
 
 export function formatPercent(pct) {
   if (pct === null || pct === undefined || Number.isNaN(Number(pct))) return null;
   const n = Number(pct);
-  const sign = n > 0 ? '+' : '';
-  return `${sign}${n.toFixed(2)}%`;
+  return getNumberFormatter('pct', {
+    style: 'percent',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    signDisplay: 'exceptZero',
+  }).format(n / 100);
 }
 
 export function formatVolume(vol) {
   if (vol === null || vol === undefined || Number.isNaN(Number(vol)) || Number(vol) <= 0) return null;
-  const n = Number(vol);
-  if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
-  return String(Math.round(n));
+  return getNumberFormatter('vol', {
+    notation: 'compact',
+    maximumFractionDigits: 2,
+  }).format(Number(vol));
 }
 
 export class QuoteManager {

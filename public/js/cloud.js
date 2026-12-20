@@ -26,6 +26,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 import { FLAG_COLORS, normalizeChartBaseUrl, sanitizeState } from './store.js';
+import { formatCount } from './quotes.js';
 
 /**
  * Load Firebase web configuration dynamically from Firebase Hosting's reserved `/__/firebase/init.json`
@@ -139,6 +140,7 @@ export class CloudSync {
     this._unsubLists = null;
     this._saveTimer = null;
     this._syncingOut = false;
+    this.hasPendingWrite = false;
 
     this._remoteVault = null;
     this._remoteLists = new Map();       // watchlistId -> watchlist doc data
@@ -191,7 +193,7 @@ export class CloudSync {
 
   async signInWithGoogle() {
     if (!this.available || !this.auth) {
-      this.onToast?.('Cloud sync requires opening TickerVault over http(s).', { tone: 'error' });
+      this.onToast?.('Open TickerVault over HTTPS (such as the hosted web app) to enable cloud sync.', { tone: 'error' });
       return;
     }
     const provider = new GoogleAuthProvider();
@@ -204,10 +206,10 @@ export class CloudSync {
       } else if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
         // User closed popup intentionally
       } else if (err?.code === 'auth/unauthorized-domain') {
-        this.onToast?.(`Domain "${location.hostname}" is not authorized in Firebase Auth.`, { tone: 'error' });
+        this.onToast?.(`Domain “${location.hostname}” isn’t authorized. Add it to Firebase Auth authorized domains.`, { tone: 'error' });
       } else {
         console.error('[TickerVault] Google Sign-In failed:', err);
-        this.onToast?.(`Google Sign-In failed: ${err?.message || 'Unknown error'}`, { tone: 'error' });
+        this.onToast?.(`Google Sign-In failed: ${err?.message || 'Unknown error'}. Check your connection and try again.`, { tone: 'error' });
       }
     }
   }
@@ -223,11 +225,13 @@ export class CloudSync {
 
   scheduleSave(state) {
     if (!this.user || !this.db) return;
-    this.onStatusChange?.('saving', 'Syncing cloud...');
+    this.hasPendingWrite = true;
+    this.onStatusChange?.('saving', 'Syncing cloud…');
     clearTimeout(this._saveTimer);
     this._saveTimer = setTimeout(() => {
       this.pushStateNow(state).catch((err) => {
         console.error('[TickerVault] Cloud sync error:', err);
+        this.hasPendingWrite = false;
         this.onStatusChange?.('error', 'Cloud sync error');
       });
     }, 350);
@@ -280,6 +284,7 @@ export class CloudSync {
     }
 
     if (opCount === 0) {
+      this.hasPendingWrite = false;
       this.onStatusChange?.('saved', 'Cloud synced');
       return;
     }
@@ -296,6 +301,7 @@ export class CloudSync {
         this._lastPushedListJson.delete(id);
         this._knownCreatedAt.delete(id);
       }
+      this.hasPendingWrite = false;
       this.onStatusChange?.('saved', 'Cloud synced');
     } finally {
       this._syncingOut = false;
@@ -304,7 +310,7 @@ export class CloudSync {
 
   async _bootstrapUserSync(user) {
     const uid = user.uid;
-    this.onStatusChange?.('saving', 'Connecting cloud...');
+    this.onStatusChange?.('saving', 'Connecting cloud…');
 
     try {
       const [vaultSnap, listsSnap] = await Promise.all([
@@ -319,7 +325,10 @@ export class CloudSync {
         if (localState) {
           await this.pushStateNow(localState);
           const count = localState.watchlists.reduce((s, w) => s + w.items.length, 0);
-          this.onToast?.(`Signed in! Synced ${count} tickers to your Google account.`, { tone: 'success' });
+          this.onToast?.(
+            `Signed in. Synced ${formatCount(count)} ${count === 1 ? 'ticker' : 'tickers'} to your Google account.`,
+            { tone: 'success' }
+          );
         }
       } else {
         // Cloud already has data: hydrate local state and merge any un-synced local non-starter lists
@@ -353,9 +362,16 @@ export class CloudSync {
           this.onRemoteState?.(mergedState);
           if (mergedLocalCount > 0) {
             await this.pushStateNow(mergedState);
-            this.onToast?.(`Signed in & merged ${mergedLocalCount} local watchlist(s) into Cloud.`, { tone: 'success' });
+            this.onToast?.(
+              `Signed in and merged ${formatCount(mergedLocalCount)} local ${mergedLocalCount === 1 ? 'watchlist' : 'watchlists'} into Cloud.`,
+              { tone: 'success' }
+            );
           } else {
-            this.onToast?.(`Synced ${mergedState.watchlists.length} watchlist(s) from Google Cloud.`, { tone: 'success' });
+            const listCount = mergedState.watchlists.length;
+            this.onToast?.(
+              `Synced ${formatCount(listCount)} ${listCount === 1 ? 'watchlist' : 'watchlists'} from Google Cloud.`,
+              { tone: 'success' }
+            );
           }
         }
         this.onStatusChange?.('saved', 'Cloud synced');
@@ -365,7 +381,10 @@ export class CloudSync {
     } catch (err) {
       console.error('[TickerVault] Failed initial cloud sync:', err);
       this.onStatusChange?.('error', 'Cloud sync error');
-      this.onToast?.(`Could not sync with Firestore: ${err?.message || 'Check permissions'}`, { tone: 'error' });
+      this.onToast?.(
+        `Couldn’t sync with cloud (${err?.message || 'permission error'}). Check your connection or sign in again.`,
+        { tone: 'error' }
+      );
     }
   }
 
