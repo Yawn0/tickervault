@@ -29,6 +29,7 @@ import {
 const SIDEBAR_COLLAPSED_KEY = 'tickervault_sidebar_collapsed_v1';
 const SPLIT_WIDTH_KEY = 'tickervault_split_width_v1';
 const SPLIT_HEIGHT_KEY = 'tickervault_split_height_v1';
+const ADD_SECTION_MAP_KEY = 'tickervault_add_section_v1';
 
 const FLAG_ORDER = Object.fromEntries(FLAG_COLORS.map((f, idx) => [f.id, idx]));
 
@@ -40,11 +41,15 @@ let state = null;
 let searchQuery = '';
 let activeFlagFilter = null; // null | 'red' | 'blue' | ...
 let selectedTickerId = null;
-let flagPopoverTarget = null; // { watchlistId, tickerId, anchorEl }
-let editingContext = null;    // { watchlistId, tickerId, flag }
+let flagPopoverTarget = null;    // { watchlistId, tickerId, anchorEl }
+let sectionMenuTarget = null;    // { watchlistId, sectionId, anchorEl }
+let inlineAddSectionId = null;   // sectionId currently showing inline quick-add input
+let editingContext = null;       // { watchlistId, tickerId, flag }
 let lastParsedImport = null;
 let activeImportTab = 'extractor';
-let dragPayload = null;       // { watchlistId, tickerId }
+let dragPayload = null;          // { watchlistId, tickerId }
+let sectionDragPayload = null;   // { watchlistId, sectionId }
+let quickAddSectionByWatchlist = {}; // watchlistId -> sectionId (sticky target group)
 let confirmResolver = null;
 let quotesTableMode = false;
 let sidebarCollapsed = false;
@@ -54,6 +59,7 @@ let quoteRefreshIntervalId = null;
 const el = {
   appShell: document.getElementById('appShell'),
   sidebar: document.getElementById('sidebar'),
+  sidebarBackdrop: document.getElementById('sidebarBackdrop'),
   toggleSidebarBtn: document.getElementById('toggleSidebarBtn'),
   closeSidebarBtn: document.getElementById('closeSidebarBtn'),
   totalTickerBadge: document.getElementById('totalTickerBadge'),
@@ -119,6 +125,7 @@ const el = {
   previewChartWrap: document.getElementById('previewChartWrap'),
 
   flagPopover: document.getElementById('flagPopover'),
+  sectionMenuPopover: document.getElementById('sectionMenuPopover'),
   toastRegion: document.getElementById('toastRegion'),
 
   importDialog: document.getElementById('importDialog'),
@@ -206,7 +213,9 @@ const quotesTable = new TradingViewQuotesTable(el.quotesTableMount);
 const quoteManager = new QuoteManager(({ loading }) => {
   el.refreshQuotesBtn.classList.toggle('loading', Boolean(loading));
   updateQuotesStatusBadge();
-  renderTickerList();
+  if (!document.activeElement?.closest('.section-inline-add')) {
+    renderTickerList();
+  }
   renderPreviewPane();
 });
 
@@ -478,12 +487,47 @@ function applySidebarState() {
 
 function toggleSidebar() {
   if (window.innerWidth <= 780) {
-    el.sidebar.classList.toggle('open');
+    const opened = el.sidebar.classList.toggle('open');
+    el.sidebarBackdrop.classList.toggle('hidden', !opened);
     return;
   }
   sidebarCollapsed = !sidebarCollapsed;
   try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0'); } catch {}
   applySidebarState();
+}
+
+function loadSavedAddSectionMap() {
+  try {
+    const raw = localStorage.getItem(ADD_SECTION_MAP_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') quickAddSectionByWatchlist = parsed;
+    }
+  } catch {
+    quickAddSectionByWatchlist = {};
+  }
+}
+
+function setPreferredAddSection(watchlistId, sectionId) {
+  if (!watchlistId || !sectionId) return;
+  quickAddSectionByWatchlist[watchlistId] = sectionId;
+  try { localStorage.setItem(ADD_SECTION_MAP_KEY, JSON.stringify(quickAddSectionByWatchlist)); } catch {}
+}
+
+function updateQuickAddPlaceholder() {
+  if (state.activeView === 'all') {
+    const wlId = (el.quickAddSectionSelect.value || '').replace(/^wl::/, '');
+    const wl = state.watchlists.find(w => w.id === wlId) || state.watchlists[0];
+    el.quickAddInput.placeholder = wl
+      ? `Add ticker(s) to "${wl.name}"... (A)`
+      : 'Add ticker(s): NASDAQ:NVDA, BTCUSDT, or URL (A)';
+    return;
+  }
+  const wl = getActiveWatchlist();
+  const sec = wl?.sections.find(s => s.id === el.quickAddSectionSelect.value);
+  el.quickAddInput.placeholder = sec
+    ? `Add ticker(s) to "${sec.name}"... (A)`
+    : 'Add ticker(s): NASDAQ:NVDA, BTCUSDT, or URL (A)';
 }
 
 function getScopedItems() {
@@ -717,30 +761,40 @@ function renderTopbar() {
 function renderQuickAddControls() {
   const isAll = state.activeView === 'all';
   const wl = isAll ? state.watchlists[0] : getActiveWatchlist();
+  const prevValue = el.quickAddSectionSelect.value;
 
   el.addSectionBtn.classList.toggle('hidden', isAll);
   el.quickAddSectionSelect.textContent = '';
 
   if (isAll) {
-    // In "All Tickers" view, select lets you pick which watchlist to add into
     for (const w of state.watchlists) {
       const opt = document.createElement('option');
       opt.value = `wl::${w.id}`;
       opt.textContent = w.name;
       el.quickAddSectionSelect.appendChild(opt);
     }
+    if (prevValue && state.watchlists.some(w => `wl::${w.id}` === prevValue)) {
+      el.quickAddSectionSelect.value = prevValue;
+    }
   } else if (wl) {
-    const prev = el.quickAddSectionSelect.value;
     for (const sec of wl.sections) {
       const opt = document.createElement('option');
       opt.value = sec.id;
       opt.textContent = sec.name;
       el.quickAddSectionSelect.appendChild(opt);
     }
-    if (wl.sections.some(s => s.id === prev)) {
-      el.quickAddSectionSelect.value = prev;
+    const remembered = quickAddSectionByWatchlist[wl.id];
+    if (remembered && wl.sections.some(s => s.id === remembered)) {
+      el.quickAddSectionSelect.value = remembered;
+    } else if (prevValue && wl.sections.some(s => s.id === prevValue)) {
+      el.quickAddSectionSelect.value = prevValue;
+      setPreferredAddSection(wl.id, prevValue);
+    } else if (wl.sections.length > 0) {
+      el.quickAddSectionSelect.value = wl.sections[0].id;
     }
   }
+
+  updateQuickAddPlaceholder();
 }
 
 function renderSubbar() {
@@ -898,11 +952,41 @@ function renderEmptyState(isFilterEmpty = false) {
 function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAllView, forceExpanded = false }) {
   const block = document.createElement('section');
   block.className = 'section-block';
+  block.dataset.sectionId = section.id;
   if (section.collapsed && !forceExpanded) block.classList.add('collapsed');
 
   // Header
   const header = document.createElement('div');
   header.className = 'section-header';
+
+  if (!isAllView && watchlist.sections.length > 1) {
+    header.draggable = true;
+    const secHandle = document.createElement('span');
+    secHandle.className = 'section-drag-handle';
+    secHandle.title = 'Drag to reorder group';
+    secHandle.setAttribute('aria-hidden', 'true');
+    secHandle.appendChild(createSvgIcon(['M9 5h.01', 'M9 12h.01', 'M9 19h.01', 'M15 5h.01', 'M15 12h.01', 'M15 19h.01'], 12));
+    header.appendChild(secHandle);
+
+    header.addEventListener('dragstart', (e) => {
+      if (e.target.closest('button, input, select')) {
+        e.preventDefault();
+        return;
+      }
+      sectionDragPayload = { watchlistId: watchlist.id, sectionId: section.id };
+      block.classList.add('section-dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', `section:${section.id}`);
+    });
+
+    header.addEventListener('dragend', () => {
+      block.classList.remove('section-dragging');
+      document.querySelectorAll('.section-drop-before, .section-drop-after').forEach(n => {
+        n.classList.remove('section-drop-before', 'section-drop-after');
+      });
+      sectionDragPayload = null;
+    });
+  }
 
   const toggleBtn = document.createElement('button');
   toggleBtn.type = 'button';
@@ -934,126 +1018,149 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
   });
   header.appendChild(toggleBtn);
 
-  // Section actions
+  // Clean compact section actions: direct "+" add + "⋯" menu (keeps group titles readable on every screen size!)
   const actions = document.createElement('div');
   actions.className = 'section-actions';
 
-  if (items.length > 0) {
+  if (!isAllView) {
+    const addHereBtn = document.createElement('button');
+    addHereBtn.type = 'button';
+    addHereBtn.className = 'icon-btn icon-btn-xs';
+    addHereBtn.title = `Add ticker to ${section.name}`;
+    addHereBtn.setAttribute('aria-label', `Add ticker to ${section.name}`);
+    addHereBtn.appendChild(createSvgIcon(['M12 5v14', 'M5 12h14'], 13));
+    addHereBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setPreferredAddSection(watchlist.id, section.id);
+      if (section.collapsed) {
+        section.collapsed = false;
+        save();
+      }
+      inlineAddSectionId = inlineAddSectionId === section.id ? null : section.id;
+      renderQuickAddControls();
+      renderTickerList();
+      if (inlineAddSectionId === section.id) {
+        const inlineInput = document.querySelector(`.section-block[data-section-id="${CSS.escape(section.id)}"] .section-inline-add input`);
+        if (inlineInput) inlineInput.focus();
+      }
+    });
+    actions.appendChild(addHereBtn);
+
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button';
+    menuBtn.className = 'icon-btn icon-btn-xs';
+    menuBtn.title = `Group options (${section.name})`;
+    menuBtn.setAttribute('aria-label', `Group options for ${section.name}`);
+    menuBtn.appendChild(createSvgIcon(['M12 12h.01', 'M19 12h.01', 'M5 12h.01'], 14));
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openSectionMenu(watchlist, section, sectionIndex, items, menuBtn);
+    });
+    actions.appendChild(menuBtn);
+  } else if (items.length > 0) {
     const openAllBtn = document.createElement('button');
     openAllBtn.type = 'button';
     openAllBtn.className = 'icon-btn icon-btn-xs';
     openAllBtn.title = `Open all ${items.length} tickers in TradingView tabs`;
     openAllBtn.setAttribute('aria-label', `Open all in ${section.name}`);
     openAllBtn.appendChild(createSvgIcon(['M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6', 'M15 3h6v6', 'M10 14L21 3'], 13));
-    openAllBtn.addEventListener('click', async () => {
-      if (items.length > 5) {
-        const ok = await openConfirmModal({
-          title: `Open ${items.length} TradingView tabs?`,
-          message: `This will open ${items.length} browser tabs for "${section.name}". Make sure pop-ups are allowed for this local app if your browser blocks multiple tabs.`,
-          submitLabel: `Open ${items.length} tabs`,
-        });
-        if (!ok) return;
-      }
-      for (const it of items) {
-        const url = buildTradingViewUrl(it.fullSymbol, state.settings);
-        window.open(url, '_blank', 'noopener,noreferrer');
-        it.lastOpenedAt = new Date().toISOString();
-      }
-      save();
-    });
+    openAllBtn.addEventListener('click', () => openAllSectionItems(section.name, items));
     actions.appendChild(openAllBtn);
-  }
-
-  if (!isAllView) {
-    const renameBtn = document.createElement('button');
-    renameBtn.type = 'button';
-    renameBtn.className = 'icon-btn icon-btn-xs';
-    renameBtn.title = 'Rename section';
-    renameBtn.setAttribute('aria-label', `Rename section ${section.name}`);
-    renameBtn.appendChild(createSvgIcon(['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'], 12));
-    renameBtn.addEventListener('click', async () => {
-      const nextName = await openConfirmModal({
-        title: 'Rename Section',
-        inputLabel: 'Section name',
-        inputValue: section.name,
-        submitLabel: 'Rename',
-      });
-      if (typeof nextName === 'string' && nextName.trim()) {
-        section.name = nextName.trim();
-        save();
-        renderAll();
-      }
-    });
-    actions.appendChild(renameBtn);
-
-    if (sectionIndex > 0) {
-      const upBtn = document.createElement('button');
-      upBtn.type = 'button';
-      upBtn.className = 'icon-btn icon-btn-xs';
-      upBtn.title = 'Move section up';
-      upBtn.setAttribute('aria-label', `Move ${section.name} up`);
-      upBtn.appendChild(createSvgIcon(['M18 15l-6-6-6 6'], 13));
-      upBtn.addEventListener('click', () => {
-        const arr = watchlist.sections;
-        [arr[sectionIndex - 1], arr[sectionIndex]] = [arr[sectionIndex], arr[sectionIndex - 1]];
-        save();
-        renderAll();
-      });
-      actions.appendChild(upBtn);
-    }
-
-    if (sectionIndex < watchlist.sections.length - 1) {
-      const downBtn = document.createElement('button');
-      downBtn.type = 'button';
-      downBtn.className = 'icon-btn icon-btn-xs';
-      downBtn.title = 'Move section down';
-      downBtn.setAttribute('aria-label', `Move ${section.name} down`);
-      downBtn.appendChild(createSvgIcon(['M6 9l6 6 6-6'], 13));
-      downBtn.addEventListener('click', () => {
-        const arr = watchlist.sections;
-        [arr[sectionIndex], arr[sectionIndex + 1]] = [arr[sectionIndex + 1], arr[sectionIndex]];
-        save();
-        renderAll();
-      });
-      actions.appendChild(downBtn);
-    }
-
-    if (watchlist.sections.length > 1) {
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'icon-btn icon-btn-xs icon-btn-danger';
-      delBtn.title = 'Delete section';
-      delBtn.setAttribute('aria-label', `Delete section ${section.name}`);
-      delBtn.appendChild(createSvgIcon(['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6'], 12));
-      delBtn.addEventListener('click', () => deleteSection(watchlist, section));
-      actions.appendChild(delBtn);
-    }
   }
 
   header.appendChild(actions);
   block.appendChild(header);
 
-  // Drop zone on section header/body for moving tickers across sections
+  // Drop zone for BOTH section reordering AND dragging tickers into a section
   if (!isAllView) {
     block.addEventListener('dragover', (e) => {
+      if (sectionDragPayload && sectionDragPayload.watchlistId === watchlist.id && sectionDragPayload.sectionId !== section.id) {
+        e.preventDefault();
+        const rect = block.getBoundingClientRect();
+        const isBefore = e.clientY < rect.top + rect.height / 2;
+        block.classList.toggle('section-drop-before', isBefore);
+        block.classList.toggle('section-drop-after', !isBefore);
+        return;
+      }
       if (!dragPayload || dragPayload.watchlistId !== watchlist.id) return;
       e.preventDefault();
       block.classList.add('drag-over-section');
     });
+
     block.addEventListener('dragleave', (e) => {
       if (!block.contains(e.relatedTarget)) {
-        block.classList.remove('drag-over-section');
+        block.classList.remove('drag-over-section', 'section-drop-before', 'section-drop-after');
       }
     });
+
     block.addEventListener('drop', (e) => {
-      block.classList.remove('drag-over-section');
+      const wasBefore = block.classList.contains('section-drop-before');
+      block.classList.remove('drag-over-section', 'section-drop-before', 'section-drop-after');
+
+      if (sectionDragPayload && sectionDragPayload.watchlistId === watchlist.id && sectionDragPayload.sectionId !== section.id) {
+        e.preventDefault();
+        reorderSection(watchlist, sectionDragPayload.sectionId, section.id, wasBefore ? 'before' : 'after');
+        sectionDragPayload = null;
+        return;
+      }
+
       if (!dragPayload || dragPayload.watchlistId !== watchlist.id) return;
-      // Only handle drops directly on empty section or header (row drops handle themselves)
       if (e.target.closest('.ticker-row')) return;
       e.preventDefault();
       moveTickerWithinWatchlist(watchlist, dragPayload.tickerId, section.id, null);
       dragPayload = null;
     });
+  }
+
+  // Optional inline quick-add bar right inside this section
+  if (!isAllView && inlineAddSectionId === section.id) {
+    const inlineForm = document.createElement('form');
+    inlineForm.className = 'section-inline-add';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = `Add ticker(s) to ${section.name}... (Enter)`;
+    inp.autocomplete = 'off';
+    inp.spellcheck = false;
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        inlineAddSectionId = null;
+        renderTickerList();
+      }
+    });
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'submit';
+    addBtn.className = 'btn btn-primary btn-sm';
+    addBtn.style.height = '30px';
+    addBtn.textContent = 'Add';
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'icon-btn icon-btn-xs';
+    closeBtn.title = 'Close';
+    closeBtn.setAttribute('aria-label', 'Close inline add');
+    closeBtn.appendChild(createSvgIcon(['M18 6L6 18', 'M6 6l12 12'], 13));
+    closeBtn.addEventListener('click', () => {
+      inlineAddSectionId = null;
+      renderTickerList();
+    });
+
+    inlineForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = inp.value.trim();
+      if (!val) return;
+      const addedCount = addTickersToTarget(val, watchlist, section.id);
+      if (addedCount > 0) {
+        inp.value = '';
+        inlineAddSectionId = null;
+        renderAll();
+        scrollRowIntoView(selectedTickerId);
+      }
+    });
+
+    inlineForm.append(inp, addBtn, closeBtn);
+    block.appendChild(inlineForm);
   }
 
   // Rows
@@ -1063,7 +1170,7 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
   if (items.length === 0) {
     const emptyRow = document.createElement('div');
     emptyRow.className = 'section-empty-drop';
-    emptyRow.textContent = 'No tickers yet — add one above or drag tickers here.';
+    emptyRow.textContent = 'No tickers yet — click + above or drag tickers here.';
     rowsWrap.appendChild(emptyRow);
   } else {
     for (const item of items) {
@@ -1254,8 +1361,8 @@ function createTickerRow(watchlist, item, isAllView) {
     const fallbackBtn = document.createElement('button');
     fallbackBtn.type = 'button';
     fallbackBtn.className = 'metric-empty-btn';
-    fallbackBtn.textContent = 'Live Quotes';
-    fallbackBtn.title = `No zero-key REST quote for ${item.fullSymbol}. Click for TradingView's 100% live table, or add a free Finnhub / Twelve Data key in Settings.`;
+    fallbackBtn.textContent = '—';
+    fallbackBtn.title = `No zero-key REST quote for ${item.fullSymbol}. Click to view Live Quotes table, or add a free Finnhub / Twelve Data key in Settings.`;
     fallbackBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       quotesTableMode = true;
@@ -1580,10 +1687,152 @@ async function createNewSection() {
 
   const sec = { id: createId('sec'), name: name.trim(), collapsed: false };
   wl.sections.push(sec);
+  setPreferredAddSection(wl.id, sec.id);
   save();
   renderAll();
-  el.quickAddSectionSelect.value = sec.id;
   showToast(`Added section "${sec.name}"`, { tone: 'success' });
+}
+
+function reorderSection(watchlist, fromSectionId, toSectionId, position = 'before') {
+  const fromIdx = watchlist.sections.findIndex(s => s.id === fromSectionId);
+  if (fromIdx === -1) return;
+  const [moved] = watchlist.sections.splice(fromIdx, 1);
+  let targetIdx = watchlist.sections.findIndex(s => s.id === toSectionId);
+  if (targetIdx === -1) {
+    watchlist.sections.push(moved);
+  } else {
+    if (position === 'after') targetIdx += 1;
+    watchlist.sections.splice(targetIdx, 0, moved);
+  }
+  save();
+  renderAll();
+}
+
+function moveSectionByIndex(watchlist, fromIdx, toIdx) {
+  if (fromIdx < 0 || fromIdx >= watchlist.sections.length) return;
+  const clamped = Math.max(0, Math.min(watchlist.sections.length - 1, toIdx));
+  if (fromIdx === clamped) return;
+  const [moved] = watchlist.sections.splice(fromIdx, 1);
+  watchlist.sections.splice(clamped, 0, moved);
+  save();
+  renderAll();
+}
+
+async function openAllSectionItems(sectionName, items) {
+  if (items.length === 0) return;
+  if (items.length > 5) {
+    const ok = await openConfirmModal({
+      title: `Open ${items.length} TradingView tabs?`,
+      message: `This will open ${items.length} browser tabs for "${sectionName}". Make sure pop-ups are allowed if your browser blocks multiple tabs.`,
+      submitLabel: `Open ${items.length} tabs`,
+    });
+    if (!ok) return;
+  }
+  for (const it of items) {
+    const url = buildTradingViewUrl(it.fullSymbol, state.settings);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    it.lastOpenedAt = new Date().toISOString();
+  }
+  save();
+}
+
+function openSectionMenu(watchlist, section, sectionIndex, items, anchorEl) {
+  closeFlagPopover();
+  sectionMenuTarget = { watchlistId: watchlist.id, sectionId: section.id, anchorEl };
+  el.sectionMenuPopover.textContent = '';
+
+  const addMenuItem = (label, iconPaths, onClick, { danger = false } = {}) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = danger ? 'menu-item-btn danger' : 'menu-item-btn';
+    btn.appendChild(createSvgIcon(iconPaths, 14));
+    const span = document.createElement('span');
+    span.textContent = label;
+    btn.appendChild(span);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeSectionMenu();
+      onClick();
+    });
+    el.sectionMenuPopover.appendChild(btn);
+  };
+
+  const addDivider = () => {
+    const d = document.createElement('div');
+    d.className = 'menu-divider';
+    el.sectionMenuPopover.appendChild(d);
+  };
+
+  addMenuItem('Add ticker here', ['M12 5v14', 'M5 12h14'], () => {
+    setPreferredAddSection(watchlist.id, section.id);
+    if (section.collapsed) {
+      section.collapsed = false;
+      save();
+    }
+    inlineAddSectionId = section.id;
+    renderQuickAddControls();
+    renderTickerList();
+    const inlineInput = document.querySelector(`.section-block[data-section-id="${CSS.escape(section.id)}"] .section-inline-add input`);
+    if (inlineInput) inlineInput.focus();
+  });
+
+  if (items.length > 0) {
+    addMenuItem(`Open all (${items.length}) in TV`, ['M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6', 'M15 3h6v6', 'M10 14L21 3'], () => {
+      openAllSectionItems(section.name, items);
+    });
+  }
+
+  if (watchlist.sections.length > 1) {
+    addDivider();
+    if (sectionIndex > 0) {
+      addMenuItem('Move group up', ['M18 15l-6-6-6 6'], () => moveSectionByIndex(watchlist, sectionIndex, sectionIndex - 1));
+      if (sectionIndex > 1) {
+        addMenuItem('Move to top', ['M17 11l-5-5-5 5', 'M17 18l-5-5-5 5'], () => moveSectionByIndex(watchlist, sectionIndex, 0));
+      }
+    }
+    if (sectionIndex < watchlist.sections.length - 1) {
+      addMenuItem('Move group down', ['M6 9l6 6 6-6'], () => moveSectionByIndex(watchlist, sectionIndex, sectionIndex + 1));
+      if (sectionIndex < watchlist.sections.length - 2) {
+        addMenuItem('Move to bottom', ['M7 13l5 5 5-5', 'M7 6l5 5 5-5'], () => moveSectionByIndex(watchlist, sectionIndex, watchlist.sections.length - 1));
+      }
+    }
+  }
+
+  addDivider();
+  addMenuItem('Rename group', ['M12 20h9', 'M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z'], async () => {
+    const nextName = await openConfirmModal({
+      title: 'Rename Section',
+      inputLabel: 'Section name',
+      inputValue: section.name,
+      submitLabel: 'Rename',
+    });
+    if (typeof nextName === 'string' && nextName.trim()) {
+      section.name = nextName.trim();
+      save();
+      renderAll();
+    }
+  });
+
+  if (watchlist.sections.length > 1) {
+    addMenuItem('Delete group', ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6'], () => {
+      deleteSection(watchlist, section);
+    }, { danger: true });
+  }
+
+  el.sectionMenuPopover.classList.remove('hidden');
+  const rect = anchorEl.getBoundingClientRect();
+  const popRect = el.sectionMenuPopover.getBoundingClientRect();
+  const left = Math.min(window.innerWidth - popRect.width - 10, Math.max(10, rect.right - popRect.width));
+  const top = rect.bottom + popRect.height + 10 > window.innerHeight
+    ? Math.max(10, rect.top - popRect.height - 6)
+    : rect.bottom + 6;
+  el.sectionMenuPopover.style.left = `${left}px`;
+  el.sectionMenuPopover.style.top = `${top}px`;
+}
+
+function closeSectionMenu() {
+  el.sectionMenuPopover.classList.add('hidden');
+  sectionMenuTarget = null;
 }
 
 async function deleteSection(watchlist, section) {
@@ -1623,23 +1872,7 @@ async function deleteSection(watchlist, section) {
   });
 }
 
-function handleQuickAddSubmit(e) {
-  e.preventDefault();
-  const raw = el.quickAddInput.value.trim();
-  if (!raw) return;
-
-  let targetWl = getActiveWatchlist();
-  let targetSectionId = el.quickAddSectionSelect.value;
-
-  if (state.activeView === 'all') {
-    const wlId = targetSectionId.replace(/^wl::/, '');
-    targetWl = state.watchlists.find(w => w.id === wlId) || state.watchlists[0];
-    targetSectionId = targetWl.sections[0].id;
-  } else if (!targetWl.sections.some(s => s.id === targetSectionId)) {
-    targetSectionId = targetWl.sections[0].id;
-  }
-
-  // Split multiple symbols by comma, semicolon, or newline (unless a single "SYMBOL - Description" entry)
+function addTickersToTarget(raw, targetWl, targetSectionId) {
   let entries;
   if (!raw.includes(',') && !raw.includes(';') && /\s+(?:-|\|)\s+/.test(raw)) {
     const [symPart, ...descParts] = raw.split(/\s+(?:-|\|)\s+/);
@@ -1684,24 +1917,51 @@ function handleQuickAddSubmit(e) {
     added.push(item);
   }
 
+  const sec = targetWl.sections.find(s => s.id === targetSectionId);
   if (added.length > 0) {
-    // Expand section if it was collapsed
-    const sec = targetWl.sections.find(s => s.id === targetSectionId);
     if (sec) sec.collapsed = false;
+    setPreferredAddSection(targetWl.id, targetSectionId);
     selectedTickerId = added[added.length - 1].id;
-    el.quickAddInput.value = '';
     save();
-    renderAll();
     const label = added.length === 1 ? added[0].fullSymbol : `${added.length} tickers`;
-    showToast(`Added ${label} to ${targetWl.name}`, { tone: 'success' });
-    scrollRowIntoView(selectedTickerId);
-  } else if (duplicates.length > 0) {
+    showToast(`Added ${label} to ${sec ? sec.name : targetWl.name}`, { tone: 'success' });
+    return added.length;
+  }
+  if (duplicates.length > 0) {
     selectedTickerId = duplicates[0].id;
     renderAll();
     scrollRowIntoView(selectedTickerId);
     showToast(`${duplicates[0].fullSymbol} is already in ${targetWl.name}`);
   } else if (invalid.length > 0) {
     showToast(`Couldn't parse "${invalid[0]}" as a ticker symbol`, { tone: 'error' });
+  }
+  return 0;
+}
+
+function handleQuickAddSubmit(e) {
+  e.preventDefault();
+  const raw = el.quickAddInput.value.trim();
+  if (!raw) return;
+
+  let targetWl = getActiveWatchlist();
+  let targetSectionId = el.quickAddSectionSelect.value;
+
+  if (state.activeView === 'all') {
+    const wlId = targetSectionId.replace(/^wl::/, '');
+    targetWl = state.watchlists.find(w => w.id === wlId) || state.watchlists[0];
+    const preferred = quickAddSectionByWatchlist[targetWl.id];
+    targetSectionId = (preferred && targetWl.sections.some(s => s.id === preferred))
+      ? preferred
+      : targetWl.sections[0].id;
+  } else if (!targetWl.sections.some(s => s.id === targetSectionId)) {
+    targetSectionId = targetWl.sections[0].id;
+  }
+
+  const addedCount = addTickersToTarget(raw, targetWl, targetSectionId);
+  if (addedCount > 0) {
+    el.quickAddInput.value = '';
+    renderAll();
+    scrollRowIntoView(selectedTickerId);
   }
 }
 
@@ -2164,6 +2424,7 @@ function handleGlobalKeydown(e) {
 
   if (e.key === 'Escape') {
     closeFlagPopover();
+    closeSectionMenu();
     if (inInput) {
       e.target.blur();
     } else if (searchQuery || activeFlagFilter) {
@@ -2276,6 +2537,7 @@ function handleGlobalKeydown(e) {
 
 function closeMobileSidebar() {
   el.sidebar.classList.remove('open');
+  el.sidebarBackdrop.classList.add('hidden');
 }
 
 // ============================================================================
@@ -2314,6 +2576,7 @@ function wireEvents() {
   // Sidebar toggle (desktop collapse + mobile drawer)
   el.toggleSidebarBtn.addEventListener('click', toggleSidebar);
   el.closeSidebarBtn.addEventListener('click', toggleSidebar);
+  el.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
   // Sidebar navigation
   el.allTickersNav.addEventListener('click', () => {
@@ -2396,6 +2659,13 @@ function wireEvents() {
 
   // Quick Add & Subbar
   el.quickAddForm.addEventListener('submit', handleQuickAddSubmit);
+  el.quickAddSectionSelect.addEventListener('change', () => {
+    const wl = getActiveWatchlist();
+    if (wl && state.activeView !== 'all') {
+      setPreferredAddSection(wl.id, el.quickAddSectionSelect.value);
+    }
+    updateQuickAddPlaceholder();
+  });
   el.addSectionBtn.addEventListener('click', createNewSection);
   el.reuseTabToggle.addEventListener('change', () => {
     state.settings.tabBehavior = el.reuseTabToggle.checked ? 'reuse' : 'new';
@@ -2518,14 +2788,23 @@ function wireEvents() {
     openImportDialog('backup');
   });
 
-  // Close flag popover on outside click / scroll
+  // Close floating popovers on outside click / scroll
   document.addEventListener('click', (e) => {
     if (flagPopoverTarget && !el.flagPopover.contains(e.target) && !flagPopoverTarget.anchorEl.contains(e.target)) {
       closeFlagPopover();
     }
+    if (sectionMenuTarget && !el.sectionMenuPopover.contains(e.target) && !sectionMenuTarget.anchorEl.contains(e.target)) {
+      closeSectionMenu();
+    }
   });
-  el.tickerListScroll.addEventListener('scroll', closeFlagPopover, { passive: true });
-  window.addEventListener('resize', closeFlagPopover);
+  el.tickerListScroll.addEventListener('scroll', () => {
+    closeFlagPopover();
+    closeSectionMenu();
+  }, { passive: true });
+  window.addEventListener('resize', () => {
+    closeFlagPopover();
+    closeSectionMenu();
+  });
   document.addEventListener('keydown', handleGlobalKeydown);
 }
 
@@ -2629,6 +2908,7 @@ async function init() {
   } catch {
     sidebarCollapsed = false;
   }
+  loadSavedAddSectionMap();
   applySavedSplitDimensions();
   wireEvents();
   state = await persistence.load();

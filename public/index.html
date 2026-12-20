@@ -109,6 +109,7 @@
         </div>
       </div>
     </aside>
+    <div class="sidebar-backdrop hidden" id="sidebarBackdrop" aria-hidden="true"></div>
 
     <!-- Main Workspace -->
     <div class="workspace" id="workspace">
@@ -182,14 +183,16 @@
               <input
                 type="text"
                 id="quickAddInput"
-                placeholder="Add ticker(s): NASDAQ:NVDA, BINANCE:BTCUSDT, AAPL, or paste a TradingView URL (A)"
+                placeholder="Add ticker(s): NASDAQ:NVDA, BTCUSDT, or URL (A)"
                 autocomplete="off"
                 spellcheck="false"
               />
             </div>
-            <select id="quickAddSectionSelect" class="select-compact" aria-label="Target section"></select>
-            <button type="submit" class="btn btn-primary btn-sm">Add</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="addSectionBtn" title="Create a new collapsible section">+ Section</button>
+            <div class="quick-add-controls">
+              <select id="quickAddSectionSelect" class="select-compact" aria-label="Target section"></select>
+              <button type="submit" class="btn btn-primary btn-sm">Add</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="addSectionBtn" title="Create a new collapsible section">+ Section</button>
+            </div>
           </form>
 
           <!-- Sub-toolbar: Active Filters & Quick Controls -->
@@ -248,7 +251,7 @@
             </div>
             <div class="preview-actions">
               <a class="btn btn-primary btn-sm" id="previewLaunchLink" href="https://www.tradingview.com/chart/" target="tv_tracker_chart">
-                <span>Open in TradingView</span>
+                <span class="preview-launch-label">Open in TradingView</span>
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
               </a>
               <button type="button" class="icon-btn icon-btn-sm" id="previewEditBtn" title="Edit ticker details (E)" aria-label="Edit ticker details">
@@ -281,6 +284,9 @@
 
   <!-- Floating Flag Color Picker Popover -->
   <div class="flag-popover hidden" id="flagPopover" role="menu" aria-label="Choose color flag"></div>
+
+  <!-- Floating Section Action Menu Popover -->
+  <div class="section-menu-popover hidden" id="sectionMenuPopover" role="menu" aria-label="Section actions"></div>
 
   <!-- Toast Notification Container -->
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
