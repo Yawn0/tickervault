@@ -52,7 +52,7 @@
   --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.45);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.6);
 
-  --sidebar-width: 264px;
+  --sidebar-width: 274px;
   --topbar-height: 56px;
 }
 
@@ -194,6 +194,10 @@ code {
     border-right: none;
     overflow: hidden;
   }
+
+  .app-shell.sidebar-collapsed .topbar-version-badge {
+    display: inline-flex;
+  }
 }
 
 /* Sidebar */
@@ -210,14 +214,14 @@ code {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 14px 10px;
-  gap: 8px;
+  padding: 14px 12px 10px;
+  gap: 6px;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -239,11 +243,48 @@ code {
   min-width: 0;
 }
 
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .brand-name {
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14.5px;
   letter-spacing: -0.02em;
   line-height: 1.2;
+}
+
+.version-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 99px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.topbar-version-badge {
+  display: none;
+}
+
+.settings-version-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .brand-sub {
