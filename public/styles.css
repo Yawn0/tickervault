@@ -853,7 +853,7 @@ body.is-dragging {
 .search-field input {
   width: 100%;
   height: 32px;
-  padding: 0 32px 0 30px;
+  padding: 0 30px 0 30px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1644,6 +1644,7 @@ body.is-resizing .preview-chart-wrap iframe {
 .ticker-desc {
   font-size: 12.5px;
   color: var(--text-secondary);
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1852,6 +1853,12 @@ body.is-resizing .preview-chart-wrap iframe {
 }
 
 /* Container-query adaptive rules on list-pane */
+@container listpane (max-width: 900px) {
+  .metric-range {
+    display: none;
+  }
+}
+
 @container listpane (max-width: 680px) {
   .quick-add-bar {
     padding: 9px 12px;
@@ -1877,7 +1884,6 @@ body.is-resizing .preview-chart-wrap iframe {
   .ticker-list-scroll {
     padding: 8px 12px 36px;
   }
-  .metric-range,
   .ticker-tags {
     display: none;
   }
