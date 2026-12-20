@@ -2,69 +2,82 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TickerVault — Unlimited TradingView Watchlists</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232962ff'/%3E%3Cpath d='M6 21l6-7 5 4 9-10' stroke='white' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='26' cy='8' r='2.5' fill='%2300e676'/%3E%3C/svg%3E" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" id="themeColorMeta" />
+  <title>TickerVault: Unlimited TradingView Watchlists</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://s3.tradingview.com" crossorigin />
+  <link rel="preconnect" href="https://api.binance.com" crossorigin />
+  <link rel="preconnect" href="https://biquote.io" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000000' stroke='%23333333'/%3E%3Cpath d='M6 21l6-7 5 4 9-10' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='26' cy='8' r='2.5' fill='%230070f3'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <a class="skip-link" href="#mainContent">Skip to Watchlist</a>
+
   <div class="app-shell" id="appShell">
     <!-- Left Rail: Watchlists & Filters -->
     <aside class="sidebar" id="sidebar" aria-label="Watchlists and filters">
       <div class="sidebar-header">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 17l5-6 4 3 9-10" />
-              <circle cx="21" cy="4" r="2" fill="#00e676" stroke="none" />
+              <circle cx="21" cy="4" r="2.2" fill="var(--accent)" stroke="none" />
             </svg>
           </div>
           <div class="brand-text">
-            <span class="brand-name">TickerVault</span>
+            <div class="brand-title-row">
+              <span class="brand-name" translate="no">TickerVault</span>
+              <span class="version-badge" translate="no" title="TickerVault v2 · Geist Edition">v2 · Geist</span>
+            </div>
             <span class="brand-sub" id="totalTickerBadge">0 tickers · Unlimited</span>
           </div>
         </div>
-        <button type="button" class="icon-btn" id="closeSidebarBtn" title="Hide sidebar ([)" aria-label="Hide sidebar">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="15 9 12 12 15 15"/></svg>
+        <button type="button" class="icon-btn" id="closeSidebarBtn" aria-controls="sidebar" title="Hide Sidebar ([)" aria-label="Hide sidebar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="15 9 12 12 15 15"/></svg>
         </button>
       </div>
 
       <div class="sidebar-account" id="sidebarAccount">
         <button type="button" class="google-signin-btn" id="googleSignInBtn">
-          <svg class="google-g-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <svg class="google-g-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
             <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
             <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
             <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
             <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
           </svg>
-          <span>Sign in to Cloud Sync</span>
+          <span>Sign In to Cloud Sync</span>
         </button>
         <div class="account-card hidden" id="accountCard">
-          <img class="account-avatar" id="accountAvatar" alt="" referrerpolicy="no-referrer" />
+          <img class="account-avatar" id="accountAvatar" width="28" height="28" alt="" referrerpolicy="no-referrer" />
           <div class="account-avatar-fallback hidden" id="accountAvatarFallback" aria-hidden="true"></div>
           <div class="account-meta">
-            <span class="account-name" id="accountName">Signed in</span>
-            <span class="account-email" id="accountEmail"></span>
+            <span class="account-name" id="accountName">Signed In</span>
+            <span class="account-email" id="accountEmail" translate="no"></span>
           </div>
-          <button type="button" class="icon-btn icon-btn-sm" id="signOutBtn" title="Sign out" aria-label="Sign out">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <button type="button" class="icon-btn icon-btn-sm" id="signOutBtn" title="Sign Out" aria-label="Sign out">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           </button>
         </div>
       </div>
 
       <div class="sidebar-cta">
         <button type="button" class="btn btn-primary btn-full" id="sidebarImportBtn">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Import from TradingView</span>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Import from <span translate="no">TradingView</span></span>
         </button>
       </div>
 
-      <div class="sidebar-scroll">
+      <nav class="sidebar-scroll" aria-label="Watchlist navigation">
         <div class="sidebar-section">
           <div class="sidebar-section-label">Views</div>
           <button type="button" class="nav-item" id="allTickersNav" data-view="all">
             <span class="nav-item-left">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
               <span>All Tickers</span>
             </span>
             <span class="nav-count" id="allTickersCount">0</span>
@@ -74,11 +87,11 @@
         <div class="sidebar-section">
           <div class="sidebar-section-header">
             <span class="sidebar-section-label">Watchlists</span>
-            <button type="button" class="icon-btn icon-btn-xs" id="newWatchlistBtn" title="Create new watchlist" aria-label="Create new watchlist">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <button type="button" class="icon-btn icon-btn-xs" id="newWatchlistBtn" title="Create New Watchlist" aria-label="Create new watchlist">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             </button>
           </div>
-          <div class="watchlist-nav" id="watchlistNav" role="list"></div>
+          <ul class="watchlist-nav" id="watchlistNav"></ul>
         </div>
 
         <div class="sidebar-section">
@@ -88,23 +101,23 @@
           </div>
           <div class="flag-filter-grid" id="flagFilterGrid" role="group" aria-label="Filter by color flag"></div>
         </div>
-      </div>
+      </nav>
 
       <div class="sidebar-footer">
-        <div class="sync-status" id="syncStatus" title="Local storage status">
-          <span class="status-dot"></span>
-          <span class="sync-label">Saved locally</span>
+        <div class="sync-status" id="syncStatus" role="status" aria-live="polite" title="Storage status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="sync-label">Local browser only</span>
         </div>
         <div class="sidebar-footer-actions">
-          <button type="button" class="icon-btn" id="themeToggleBtn" title="Toggle dark/light theme" aria-label="Toggle dark/light theme">
-            <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-            <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <button type="button" class="icon-btn" id="themeToggleBtn" title="Toggle Theme" aria-label="Toggle dark or light theme">
+            <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
-          <button type="button" class="icon-btn" id="shortcutsBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <button type="button" class="icon-btn" id="shortcutsBtn" title="Keyboard Shortcuts (?)" aria-label="Keyboard shortcuts">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </button>
-          <button type="button" class="icon-btn" id="settingsBtn" title="TradingView URL & backup settings" aria-label="Settings">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <button type="button" class="icon-btn" id="settingsBtn" title="Settings &amp; Backups" aria-label="Settings and backups">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
         </div>
       </div>
@@ -116,100 +129,113 @@
       <!-- Top Bar -->
       <header class="topbar">
         <div class="topbar-left">
-          <button type="button" class="icon-btn" id="toggleSidebarBtn" title="Toggle watchlists sidebar ([)" aria-label="Toggle watchlists sidebar">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          <button type="button" class="icon-btn" id="toggleSidebarBtn" aria-controls="sidebar" title="Toggle Watchlists Sidebar ([)" aria-label="Toggle watchlists sidebar" aria-expanded="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
           </button>
+          <span class="version-badge topbar-version-badge" translate="no" title="TickerVault v2 · Geist Edition">v2 · Geist</span>
           <div class="title-group">
             <h1 class="active-list-title" id="activeListTitle" title="Double-click to rename">Watchlist</h1>
             <span class="active-list-meta" id="activeListMeta">0 tickers</span>
           </div>
           <div class="list-header-actions" id="listHeaderActions">
-            <button type="button" class="icon-btn icon-btn-sm" id="renameListBtn" title="Rename watchlist" aria-label="Rename watchlist">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <button type="button" class="icon-btn icon-btn-sm" id="renameListBtn" title="Rename Watchlist" aria-label="Rename watchlist">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
             </button>
             <button type="button" class="icon-btn icon-btn-sm" id="exportTxtBtn" title="Export TradingView .txt" aria-label="Export TradingView text file">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             </button>
           </div>
         </div>
 
         <div class="topbar-center">
           <div class="search-field">
-            <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="search" id="searchInput" placeholder="Filter symbol, exchange, description, tag... (/)" autocomplete="off" spellcheck="false" />
-            <kbd class="kbd-hint">/</kbd>
+            <svg class="search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input
+              type="search"
+              id="searchInput"
+              name="filter"
+              aria-label="Filter tickers by symbol, exchange, description, or tag"
+              placeholder="Filter by symbol, exchange, or tag…"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <kbd class="kbd-hint" aria-hidden="true">/</kbd>
           </div>
         </div>
 
         <div class="topbar-right">
-          <div class="segmented-control" role="group" aria-label="Click behavior mode">
-            <button type="button" class="seg-btn active" id="modeDirectBtn" data-mode="direct" title="Click any ticker to launch TradingView directly">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <div class="segmented-control" role="group" aria-label="Workspace view mode">
+            <button type="button" class="seg-btn active" id="modeDirectBtn" data-mode="direct" aria-pressed="true" aria-label="Direct Launch" title="Click any ticker to open in TradingView">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
               <span>Direct Launch</span>
             </button>
-            <button type="button" class="seg-btn" id="modePreviewBtn" data-mode="preview" title="Show live TradingView chart alongside list (P)">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            <button type="button" class="seg-btn" id="modePreviewBtn" data-mode="preview" aria-pressed="false" aria-label="Split Chart" title="Show live TradingView chart alongside list (P)">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
               <span>Split Chart</span>
             </button>
-            <button type="button" class="seg-btn" id="modeQuotesBtn" data-mode="quotes" title="Full live TradingView Market Quotes table covering 100% of global exchanges">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            <button type="button" class="seg-btn" id="modeQuotesBtn" data-mode="quotes" aria-pressed="false" aria-label="Live Quotes" title="Full live TradingView Market Quotes table covering all global exchanges">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
               <span>Live Quotes</span>
             </button>
           </div>
         </div>
       </header>
 
-      <!-- Onboarding / External Import Banner (dismissible, hidden after first import) -->
+      <!-- Onboarding / External Import Banner -->
       <div class="import-banner hidden" id="importBanner">
         <div class="import-banner-content">
-          <span class="banner-badge">Quick Start</span>
-          <p>Bring over your existing watchlist from your external TradingView tab in ~15 seconds — preserves exact exchanges, sections, and flags.</p>
+          <span class="banner-badge">Get Started</span>
+          <p>Import your <span translate="no">TradingView</span> watchlist to preserve exchanges, groups, descriptions, and flags.</p>
         </div>
         <div class="import-banner-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="bannerImportBtn">Import from TradingView</button>
-          <button type="button" class="icon-btn icon-btn-sm" id="dismissBannerBtn" aria-label="Dismiss banner">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          <button type="button" class="btn btn-primary btn-sm" id="bannerImportBtn">Import from <span translate="no">TradingView</span></button>
+          <button type="button" class="icon-btn icon-btn-sm" id="dismissBannerBtn" aria-label="Dismiss get started banner">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
         </div>
       </div>
 
       <!-- Content Grid: Ticker List + Optional Split Preview Pane -->
       <div class="content-split" id="contentSplit">
-        <main class="list-pane" id="listPane">
+        <main class="list-pane" id="mainContent" tabindex="-1">
           <!-- Quick Add Bar -->
-          <form class="quick-add-bar" id="quickAddForm">
+          <form class="quick-add-bar" id="quickAddForm" novalidate>
             <div class="quick-add-input-wrap">
-              <svg class="quick-add-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <svg class="quick-add-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <input
                 type="text"
                 id="quickAddInput"
-                placeholder="Add ticker(s): NASDAQ:NVDA, BTCUSDT, or URL (A)"
+                name="tickerSymbol"
+                aria-label="Add one or more ticker symbols or a TradingView URL"
+                aria-describedby="quickAddError"
+                placeholder="Add NASDAQ:NVDA, BTCUSDT, or a TradingView URL…"
                 autocomplete="off"
                 spellcheck="false"
               />
             </div>
             <div class="quick-add-controls">
-              <select id="quickAddSectionSelect" class="select-compact" aria-label="Target section"></select>
+              <select id="quickAddSectionSelect" name="targetSection" class="select-compact" aria-label="Target group"></select>
               <button type="submit" class="btn btn-primary btn-sm">Add</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="addSectionBtn" title="Create a new collapsible section">+ Section</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="addSectionBtn" title="Create a new collapsible group">+ Group</button>
             </div>
+            <p class="inline-field-error hidden" id="quickAddError" role="alert"></p>
           </form>
 
           <!-- Sub-toolbar: Active Filters & Quick Controls -->
           <div class="list-subbar" id="listSubbar">
             <div class="subbar-left" id="activeFiltersChips">
-              <span class="hint-text" id="launchHintText">Click any ticker to open in TradingView · Reuse single tab</span>
+              <span class="hint-text" id="launchHintText">Click any ticker to open in <span translate="no">TradingView</span> · Reusing 1 tab</span>
             </div>
             <div class="subbar-right">
-              <button type="button" class="refresh-quotes-btn" id="refreshQuotesBtn" title="Refresh live quotes (R)">
-                <svg class="refresh-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                <span id="quotesStatusLabel">Live data</span>
+              <button type="button" class="refresh-quotes-btn" id="refreshQuotesBtn" title="Refresh Live Quotes (R)">
+                <svg class="refresh-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <span id="quotesStatusLabel">Live Data</span>
               </button>
-              <label class="inline-toggle" title="Keep updating one TradingView tab instead of opening a new tab every click">
-                <input type="checkbox" id="reuseTabToggle" />
-                <span>Reuse 1 TV tab</span>
+              <label class="inline-toggle" title="Reuse one TradingView tab instead of opening a new tab on each click">
+                <input type="checkbox" id="reuseTabToggle" name="reuseTab" />
+                <span>Reuse 1 tab</span>
               </label>
-              <select id="sortSelect" class="select-compact select-subtle" aria-label="Sort tickers">
+              <select id="sortSelect" name="sortOrder" class="select-compact select-subtle" aria-label="Sort tickers">
                 <option value="manual">Manual order</option>
                 <option value="symbol">Symbol A–Z</option>
                 <option value="exchange">Exchange</option>
@@ -230,6 +256,9 @@
           id="splitResizer"
           role="separator"
           aria-orientation="vertical"
+          aria-valuemin="250"
+          aria-valuemax="800"
+          aria-valuenow="400"
           aria-label="Resize watchlist and chart panels"
           tabindex="0"
           title="Drag to resize · Double-click to reset"
@@ -239,42 +268,42 @@
         <section class="preview-pane hidden" id="previewPane" aria-label="Live chart preview">
           <div class="preview-header">
             <div class="preview-symbol-meta">
-              <button type="button" class="flag-dot-btn" id="previewFlagBtn" title="Set color flag" aria-label="Set color flag"></button>
+              <button type="button" class="flag-dot-btn" id="previewFlagBtn" aria-haspopup="menu" aria-expanded="false" title="Set Color Flag" aria-label="Set color flag"></button>
               <div class="preview-titles">
                 <div class="preview-symbol-row">
-                  <span class="preview-symbol" id="previewSymbol">—</span>
-                  <span class="exchange-pill" id="previewExchange"></span>
+                  <span class="preview-symbol" id="previewSymbol" translate="no">—</span>
+                  <span class="exchange-pill" id="previewExchange" translate="no"></span>
                   <span class="preview-live-quote hidden" id="previewLiveQuote"></span>
                 </div>
                 <span class="preview-desc" id="previewDesc">Select a ticker to preview its chart</span>
               </div>
             </div>
             <div class="preview-actions">
-              <a class="btn btn-primary btn-sm" id="previewLaunchLink" href="https://www.tradingview.com/chart/" target="tv_tracker_chart">
-                <span class="preview-launch-label">Open in TradingView</span>
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              <a class="btn btn-primary btn-sm" id="previewLaunchLink" href="https://www.tradingview.com/chart/" target="tv_tracker_chart" aria-label="Open in TradingView" title="Open in TradingView">
+                <span class="preview-launch-label">Open in <span translate="no">TradingView</span></span>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
               </a>
-              <button type="button" class="icon-btn icon-btn-sm" id="previewEditBtn" title="Edit ticker details (E)" aria-label="Edit ticker details">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              <button type="button" class="icon-btn icon-btn-sm" id="previewEditBtn" title="Edit Ticker Details (E)" aria-label="Edit ticker details">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
               </button>
-              <button type="button" class="icon-btn icon-btn-sm" id="closePreviewBtn" title="Close split chart (P)" aria-label="Close split chart">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              <button type="button" class="icon-btn icon-btn-sm" id="closePreviewBtn" title="Close Split Chart (P)" aria-label="Close split chart">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
               </button>
             </div>
           </div>
 
           <div class="preview-chart-wrap" id="previewChartWrap">
             <div class="preview-empty-state" id="previewEmptyState">
-              <p>Select any ticker from your watchlist to load a live TradingView chart here.</p>
+              <p>Select any ticker from your watchlist to load a live <span translate="no">TradingView</span> chart here.</p>
             </div>
           </div>
         </section>
       </div>
 
-      <!-- Full-Workspace Live Quotes Table (TradingView Official Widget — 100% Global Coverage) -->
+      <!-- Full-Workspace Live Quotes Table -->
       <section class="quotes-table-pane hidden" id="quotesTablePane" aria-label="TradingView live market quotes">
         <div class="quotes-table-bar">
-          <span class="hint-text">Live prices, daily change, open, high &amp; low from TradingView across all exchanges (US, Milan, Euronext, Forex, Crypto, Indices).</span>
+          <span class="hint-text">Live prices, daily change, open, high, and low from <span translate="no">TradingView</span> across all exchanges (US, Milan, Euronext, Forex, Crypto, Indices).</span>
           <button type="button" class="btn btn-ghost btn-sm" id="backToListBtn">Back to Watchlist</button>
         </div>
         <div class="quotes-table-mount" id="quotesTableMount"></div>
@@ -286,167 +315,164 @@
   <div class="flag-popover hidden" id="flagPopover" role="menu" aria-label="Choose color flag"></div>
 
   <!-- Floating Section Action Menu Popover -->
-  <div class="section-menu-popover hidden" id="sectionMenuPopover" role="menu" aria-label="Section actions"></div>
+  <div class="section-menu-popover hidden" id="sectionMenuPopover" role="menu" aria-label="Group actions"></div>
 
   <!-- Toast Notification Container -->
-  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+  <div class="toast-region" id="toastRegion" role="status" aria-live="polite" aria-atomic="false"></div>
 
   <!-- MODAL 1: Import from TradingView / Paste / Backup -->
   <dialog class="modal modal-lg" id="importDialog" aria-labelledby="importDialogTitle">
     <div class="modal-header">
       <div>
         <h2 id="importDialogTitle">Import Tickers &amp; Watchlists</h2>
-        <p class="modal-subtitle">Pull your existing TradingView watchlist from your external browser, or paste any list.</p>
+        <p class="modal-subtitle">Pull your existing <span translate="no">TradingView</span> watchlist from your browser, or paste any symbol list.</p>
       </div>
-      <button type="button" class="icon-btn" data-close-dialog aria-label="Close">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
     </div>
 
-    <div class="modal-tabs" role="tablist">
-      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-import-tab="extractor">From TradingView Tab</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-import-tab="paste">Paste Tickers / .txt</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-import-tab="backup">Restore JSON Backup</button>
+    <div class="modal-tabs" role="tablist" aria-label="Import sources">
+      <button type="button" class="tab-btn active" role="tab" id="tabBtnExtractor" aria-controls="importTabExtractor" aria-selected="true" tabindex="0" data-import-tab="extractor">From <span translate="no">TradingView</span> Tab</button>
+      <button type="button" class="tab-btn" role="tab" id="tabBtnPaste" aria-controls="importTabPaste" aria-selected="false" tabindex="-1" data-import-tab="paste">Paste Tickers / .txt</button>
+      <button type="button" class="tab-btn" role="tab" id="tabBtnBackup" aria-controls="importTabBackup" aria-selected="false" tabindex="-1" data-import-tab="backup">Restore JSON Backup</button>
     </div>
 
     <div class="modal-body">
-      <!-- Tab 1: External TradingView Tab Extractor -->
-      <div class="tab-panel" id="importTabExtractor">
+      <div class="tab-panel" id="importTabExtractor" role="tabpanel" aria-labelledby="tabBtnExtractor">
         <div class="callout-warning" role="note">
-          <strong>Important: Expand all sections (groups) in TradingView first.</strong>
-          TradingView hides tickers inside collapsed sections from the page DOM — keep every watchlist section open before running the script so every ticker and group is captured.
+          <strong>Expand all groups in <span translate="no">TradingView</span> first.</strong>
+          <span translate="no">TradingView</span> unmounts rows inside collapsed groups. Keep every group open before running the script to capture every ticker.
         </div>
         <ol class="step-list">
           <li>
-            <strong>Copy the extractor script</strong> — works on both <em>Free</em> and <em>Paid</em> TradingView accounts (even when TradingView's Export button is locked).
+            <strong>Copy the extractor script:</strong> works on Free and Paid <span translate="no">TradingView</span> plans.
             <div class="script-action-row">
               <button type="button" class="btn btn-primary btn-sm" id="copyExtractorBtn">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 <span>Copy Extractor Script</span>
               </button>
-              <button type="button" class="btn btn-ghost btn-sm" id="toggleScriptPreviewBtn">Inspect script</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="toggleScriptPreviewBtn">Inspect Script</button>
             </div>
-            <pre class="code-preview hidden" id="extractorScriptPreview"></pre>
+            <pre class="code-preview hidden" id="extractorScriptPreview" translate="no"></pre>
           </li>
           <li>
-            <strong>Run it on your TradingView tab:</strong> Open your watchlist (<a href="https://www.tradingview.com/chart/" target="_blank" rel="noopener noreferrer">tradingview.com/chart</a>), make sure <strong>every section is expanded</strong>, press <kbd>F12</kbd> → <strong>Console</strong>, paste (<kbd>Ctrl+V</kbd>), and press <kbd>Enter</kbd>.<br />
-            <span class="muted-note">If Chrome/Edge asks you to type <code>allow pasting</code> first, type it and press Enter, then paste. The script auto-scrolls your watchlist, prints a per-section summary, and copies the JSON (or shows a green <strong>Copy</strong> button on-page).</span>
+            <strong>Run it on your <span translate="no">TradingView</span> tab:</strong> Open <a href="https://www.tradingview.com/chart/" target="_blank" rel="noopener noreferrer"><span translate="no">TradingView</span> Charts</a>, expand every group, press <kbd>F12</kbd> → <strong>Console</strong>, paste (<kbd>Ctrl&nbsp;+&nbsp;V</kbd>), and press <kbd>Enter</kbd>.<br />
+            <span class="muted-note">If Chrome or Edge asks you to type <code translate="no">allow pasting</code> first, type it and press <kbd>Enter</kbd>, then paste.</span>
           </li>
           <li>
-            <strong>Paste the extracted result below:</strong>
+            <strong>Paste the extracted JSON below:</strong>
           </li>
         </ol>
       </div>
 
-      <!-- Tab 2: Paste Tickers / TradingView .txt -->
-      <div class="tab-panel hidden" id="importTabPaste">
+      <div class="tab-panel hidden" id="importTabPaste" role="tabpanel" aria-labelledby="tabBtnPaste">
         <p class="muted-note">
-          Supports TradingView <code>.txt</code> exports (<code>###Stocks,NASDAQ:AAPL,NYSE:NVDA</code>), comma/newline-separated tickers, or TradingView chart URLs.
+          Supports <span translate="no">TradingView</span> <code translate="no">.txt</code> exports (<code translate="no">###Stocks,NASDAQ:AAPL,NYSE:NVDA</code>), comma- or newline-separated tickers, or <span translate="no">TradingView</span> chart URLs.
         </p>
         <div class="file-upload-row">
           <label class="btn btn-ghost btn-sm file-btn">
-            <span>Choose .txt / .csv / .json file</span>
-            <input type="file" id="importFileInput" accept=".txt,.csv,.json,text/plain,application/json" hidden />
+            <span>Choose .txt / .csv / .json File</span>
+            <input type="file" id="importFileInput" name="importFile" accept=".txt,.csv,.json,text/plain,application/json" class="sr-only" />
           </label>
           <span class="muted-note" id="importFileName"></span>
         </div>
       </div>
 
-      <!-- Tab 3: Backup JSON -->
-      <div class="tab-panel hidden" id="importTabBackup">
+      <div class="tab-panel hidden" id="importTabBackup" role="tabpanel" aria-labelledby="tabBtnBackup">
         <p class="muted-note">
-          Restore a full <strong>TickerVault JSON backup</strong> (replaces all watchlists and settings, or merges watchlists depending on your choice below).
+          Restore a full <strong translate="no">TickerVault</strong> JSON backup file.
         </p>
         <div class="file-upload-row">
           <label class="btn btn-ghost btn-sm file-btn">
-            <span>Load TickerVault Backup (.json)</span>
-            <input type="file" id="backupFileInput" accept=".json,application/json" hidden />
+            <span>Load Backup (.json)</span>
+            <input type="file" id="backupFileInput" name="backupFile" accept=".json,application/json" class="sr-only" />
           </label>
         </div>
       </div>
 
-      <!-- Shared Paste Area + Live Parse Preview -->
       <div class="form-group">
         <div class="label-row">
-          <label for="importTextArea">Paste extracted JSON, TradingView .txt, or tickers</label>
-          <button type="button" class="text-link" id="pasteClipboardBtn">Paste from clipboard</button>
+          <label for="importTextArea">Extracted JSON, <span translate="no">TradingView</span> .txt, or Tickers</label>
+          <button type="button" class="text-link" id="pasteClipboardBtn">Paste from Clipboard</button>
         </div>
-        <textarea id="importTextArea" rows="6" placeholder="Paste here (Ctrl+V)..." spellcheck="false"></textarea>
-        <div class="parse-preview hidden" id="importParsePreview"></div>
+        <textarea id="importTextArea" name="importData" rows="6" aria-describedby="importParsePreview" placeholder="Paste extracted JSON or NASDAQ:AAPL, BINANCE:BTCUSDT…" autocomplete="off" spellcheck="false"></textarea>
+        <div class="parse-preview hidden" id="importParsePreview" aria-live="polite"></div>
       </div>
 
       <div class="import-options-row" id="importOptionsRow">
         <div class="form-group">
-          <label for="importModeSelect">Import destination</label>
-          <select id="importModeSelect">
+          <label for="importModeSelect">Import Destination</label>
+          <select id="importModeSelect" name="importMode">
             <option value="new">Create new watchlist</option>
             <option value="merge">Merge into active watchlist</option>
             <option value="replace">Replace active watchlist</option>
           </select>
         </div>
         <div class="form-group" id="importNameGroup">
-          <label for="importListNameInput">New watchlist name</label>
-          <input type="text" id="importListNameInput" placeholder="e.g. My TradingView List" />
+          <label for="importListNameInput">New Watchlist Name</label>
+          <input type="text" id="importListNameInput" name="importListName" placeholder="e.g. Main TradingView List…" autocomplete="off" />
         </div>
       </div>
 
       <label class="checkbox-row hidden" id="importUpdateBaseUrlWrap">
-        <input type="checkbox" id="importUpdateBaseUrlCheck" checked />
-        <span>Also use my detected TradingView chart layout URL (<code id="detectedChartUrlLabel"></code>)</span>
+        <input type="checkbox" id="importUpdateBaseUrlCheck" name="updateBaseUrl" checked />
+        <span>Use your detected <span translate="no">TradingView</span> chart layout URL (<code id="detectedChartUrlLabel" translate="no"></code>)</span>
       </label>
     </div>
 
     <div class="modal-footer">
       <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
-      <button type="button" class="btn btn-primary" id="confirmImportBtn" disabled>Import</button>
+      <button type="button" class="btn btn-primary" id="confirmImportBtn">Import Tickers</button>
     </div>
   </dialog>
 
   <!-- MODAL 2: Edit Ticker Details -->
   <dialog class="modal" id="editTickerDialog" aria-labelledby="editTickerTitle">
-    <form id="editTickerForm">
+    <form id="editTickerForm" novalidate>
       <div class="modal-header">
         <h2 id="editTickerTitle">Edit Ticker</h2>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body">
         <div class="form-grid-2">
           <div class="form-group">
             <label for="editSymbolInput">Full Symbol (EXCHANGE:TICKER)</label>
-            <input type="text" id="editSymbolInput" required spellcheck="false" placeholder="NASDAQ:AAPL" />
+            <input type="text" id="editSymbolInput" name="fullSymbol" required aria-describedby="editSymbolError" autocomplete="off" spellcheck="false" placeholder="e.g. NASDAQ:AAPL…" />
+            <span class="inline-field-error hidden" id="editSymbolError" role="alert"></span>
           </div>
           <div class="form-group">
-            <label for="editSectionSelect">Section</label>
-            <select id="editSectionSelect"></select>
+            <label for="editSectionSelect">Group</label>
+            <select id="editSectionSelect" name="sectionId"></select>
           </div>
         </div>
         <div class="form-group">
           <label for="editDescInput">Description / Company Name</label>
-          <input type="text" id="editDescInput" placeholder="e.g. Apple Inc." />
+          <input type="text" id="editDescInput" name="description" autocomplete="off" placeholder="e.g. NVIDIA Corporation…" />
         </div>
         <div class="form-grid-2">
           <div class="form-group">
             <label for="editTagsInput">Tags (comma separated)</label>
-            <input type="text" id="editTagsInput" placeholder="ai, breakout, earnings" />
+            <input type="text" id="editTagsInput" name="tags" autocomplete="off" spellcheck="false" placeholder="e.g. ai, breakout, earnings…" />
           </div>
           <div class="form-group">
             <label for="editWatchlistSelect">Watchlist</label>
-            <select id="editWatchlistSelect"></select>
+            <select id="editWatchlistSelect" name="watchlistId"></select>
           </div>
         </div>
         <div class="form-group">
-          <label for="editFlagGroup">Flag Color</label>
-          <div class="edit-flag-picker" id="editFlagGroup"></div>
+          <span class="field-label" id="editFlagLabel">Flag Color</span>
+          <div class="edit-flag-picker" id="editFlagGroup" role="group" aria-labelledby="editFlagLabel"></div>
         </div>
         <div class="form-group">
-          <label for="editNotesInput">Notes &amp; Levels</label>
-          <textarea id="editNotesInput" rows="4" placeholder="Entry zone, thesis, catalysts..."></textarea>
+          <label for="editNotesInput">Notes &amp; Price Levels</label>
+          <textarea id="editNotesInput" name="notes" rows="4" autocomplete="off" placeholder="Entry zone, thesis, catalysts…"></textarea>
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-danger-ghost" id="editDeleteTickerBtn">Delete</button>
+        <button type="button" class="btn btn-danger-ghost" id="editDeleteTickerBtn">Delete Ticker</button>
         <div class="spacer"></div>
         <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
         <button type="submit" class="btn btn-primary">Save Changes</button>
@@ -456,24 +482,25 @@
 
   <!-- MODAL 3: Settings & Backup -->
   <dialog class="modal" id="settingsDialog" aria-labelledby="settingsTitle">
-    <form id="settingsForm">
+    <form id="settingsForm" novalidate>
       <div class="modal-header">
-        <h2 id="settingsTitle">Settings &amp; Backup</h2>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        <h2 id="settingsTitle">Settings &amp; Backups</h2>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label for="settingsBaseUrl">TradingView Chart Base URL</label>
-          <input type="url" id="settingsBaseUrl" required placeholder="https://www.tradingview.com/chart/" />
-          <span class="field-hint">Tip: If you use a specific saved layout (e.g. <code>https://www.tradingview.com/chart/AbCd1234/</code>), paste it here so every ticker opens in your layout.</span>
+          <label for="settingsBaseUrl"><span translate="no">TradingView</span> Chart Base URL</label>
+          <input type="url" id="settingsBaseUrl" name="chartBaseUrl" required aria-describedby="settingsBaseUrlError" autocomplete="off" spellcheck="false" placeholder="https://www.tradingview.com/chart/…" />
+          <span class="inline-field-error hidden" id="settingsBaseUrlError" role="alert"></span>
+          <span class="field-hint">Paste your saved chart layout URL (e.g. <code translate="no">https://www.tradingview.com/chart/AbCd1234/</code>) to open every ticker in that layout.</span>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label for="settingsInterval">Default Chart Interval (optional)</label>
-            <select id="settingsInterval">
+            <label for="settingsInterval">Default Chart Interval</label>
+            <select id="settingsInterval" name="defaultInterval">
               <option value="">Keep TradingView default</option>
               <option value="1">1 min</option>
               <option value="5">5 min</option>
@@ -486,8 +513,8 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="settingsTabBehavior">When launching TradingView</label>
-            <select id="settingsTabBehavior">
+            <label for="settingsTabBehavior">When Opening <span translate="no">TradingView</span></label>
+            <select id="settingsTabBehavior" name="tabBehavior">
               <option value="reuse">Reuse a single TradingView tab</option>
               <option value="new">Always open a new tab</option>
             </select>
@@ -497,18 +524,18 @@
         <div class="divider"></div>
 
         <div class="form-group">
-          <label>Optional Free Live Row Data Keys (stored locally in this browser only)</label>
-          <span class="field-hint">Crypto, Forex, Indices, and major US stocks load automatically with zero keys. Add optional free keys to populate inline prices on every US &amp; European stock row (or use the zero-key <strong>Live Quotes</strong> view).</span>
+          <span class="field-label">Optional Free Live Row Data Keys (stored locally in this browser only)</span>
+          <span class="field-hint">Crypto, Forex, Indices, and major US stocks load automatically with zero keys. Add optional free keys for full US and European inline coverage, or use the zero-key <strong>Live Quotes</strong> view.</span>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label for="settingsFinnhubKey">Finnhub Key <span class="muted-inline">(US stocks · free)</span></label>
-            <input type="text" id="settingsFinnhubKey" placeholder="Optional free key from finnhub.io" autocomplete="off" spellcheck="false" />
+            <label for="settingsFinnhubKey"><span translate="no">Finnhub</span> Key <span class="muted-inline">(US stocks · free)</span></label>
+            <input type="text" id="settingsFinnhubKey" name="finnhubKey" placeholder="Optional key from finnhub.io…" autocomplete="off" spellcheck="false" />
           </div>
           <div class="form-group">
-            <label for="settingsTwelveDataKey">Twelve Data Key <span class="muted-inline">(EU/Global · free)</span></label>
-            <input type="text" id="settingsTwelveDataKey" placeholder="Optional free key from twelvedata.com" autocomplete="off" spellcheck="false" />
+            <label for="settingsTwelveDataKey"><span translate="no">Twelve Data</span> Key <span class="muted-inline">(EU/Global · free)</span></label>
+            <input type="text" id="settingsTwelveDataKey" name="twelveDataKey" placeholder="Optional key from twelvedata.com…" autocomplete="off" spellcheck="false" />
           </div>
         </div>
 
@@ -517,15 +544,17 @@
         <div class="backup-panel">
           <div>
             <strong>Data &amp; Backups</strong>
-            <p class="muted-note" id="storagePathNote">Watchlists are saved in this browser. Sign in with Google to sync across all your devices.</p>
+            <p class="muted-note" id="storagePathNote"><span translate="no">TickerVault</span> saves watchlists in this browser. Sign in with Google to sync across your devices.</p>
           </div>
           <div class="backup-actions">
             <button type="button" class="btn btn-ghost btn-sm" id="exportJsonBackupBtn">Download JSON Backup</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="openImportFromSettingsBtn">Import / Restore...</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="openImportFromSettingsBtn">Import / Restore…</button>
           </div>
         </div>
       </div>
       <div class="modal-footer">
+        <span class="settings-version-tag" translate="no">TickerVault v2 · Geist</span>
+        <div class="spacer"></div>
         <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
         <button type="submit" class="btn btn-primary">Save Settings</button>
       </div>
@@ -536,44 +565,46 @@
   <dialog class="modal modal-sm" id="shortcutsDialog" aria-labelledby="shortcutsTitle">
     <div class="modal-header">
       <h2 id="shortcutsTitle">Keyboard Shortcuts</h2>
-      <button type="button" class="icon-btn" data-close-dialog aria-label="Close">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
     </div>
     <div class="modal-body">
       <dl class="shortcut-list">
         <div><dt><kbd>↑</kbd> / <kbd>↓</kbd> or <kbd>J</kbd> / <kbd>K</kbd></dt><dd>Move selection through tickers</dd></div>
-        <div><dt><kbd>Enter</kbd></dt><dd>Open selected ticker in TradingView</dd></div>
-        <div><dt><kbd>P</kbd></dt><dd>Toggle Split Chart preview pane</dd></div>
+        <div><dt><kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd></dt><dd>Reorder selected ticker in manual order</dd></div>
+        <div><dt><kbd>Enter</kbd></dt><dd>Open selected ticker in <span translate="no">TradingView</span></dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Toggle Split Chart view</dd></div>
         <div><dt><kbd>[</kbd></dt><dd>Toggle left watchlists sidebar</dd></div>
         <div><dt><kbd>R</kbd></dt><dd>Refresh live ticker quotes</dd></div>
         <div><dt><kbd>/</kbd></dt><dd>Focus search filter</dd></div>
-        <div><dt><kbd>A</kbd></dt><dd>Focus Quick Add ticker box</dd></div>
-        <div><dt><kbd>E</kbd></dt><dd>Edit notes &amp; details of selected ticker</dd></div>
-        <div><dt><kbd>I</kbd></dt><dd>Open Import from TradingView dialog</dd></div>
+        <div><dt><kbd>A</kbd></dt><dd>Focus add ticker bar</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Edit notes and details of selected ticker</dd></div>
+        <div><dt><kbd>I</kbd></dt><dd>Open Import from <span translate="no">TradingView</span> dialog</dd></div>
         <div><dt><kbd>1</kbd>–<kbd>7</kbd> / <kbd>0</kbd></dt><dd>Set or clear flag color on selected ticker</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Clear search or close dialog</dd></div>
       </dl>
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn btn-primary btn-sm" data-close-dialog>Got it</button>
+      <button type="button" class="btn btn-primary btn-sm" data-close-dialog>Done</button>
     </div>
   </dialog>
 
   <!-- MODAL 5: Generic Prompt / Confirm Dialog -->
   <dialog class="modal modal-sm" id="confirmDialog" aria-labelledby="confirmTitle">
-    <form id="confirmForm">
+    <form id="confirmForm" novalidate>
       <div class="modal-header">
-        <h2 id="confirmTitle">Confirm</h2>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        <h2 id="confirmTitle">Confirm Action</h2>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body">
         <p id="confirmMessage" class="confirm-msg"></p>
         <div class="form-group hidden" id="confirmInputGroup">
           <label for="confirmInput" id="confirmInputLabel">Name</label>
-          <input type="text" id="confirmInput" autocomplete="off" />
+          <input type="text" id="confirmInput" name="confirmValue" aria-describedby="confirmInputError" autocomplete="off" />
+          <span class="inline-field-error hidden" id="confirmInputError" role="alert"></span>
         </div>
       </div>
       <div class="modal-footer">

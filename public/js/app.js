@@ -19,6 +19,7 @@ import { TradingViewChartPreview, TradingViewQuotesTable } from './chart-widget.
 import { CloudSync } from './cloud.js';
 import {
   QuoteManager,
+  formatCount,
   formatPercent,
   formatPrice,
   formatVolume,
@@ -58,6 +59,7 @@ let quoteRefreshIntervalId = null;
 // DOM cache
 const el = {
   appShell: document.getElementById('appShell'),
+  themeColorMeta: document.getElementById('themeColorMeta'),
   sidebar: document.getElementById('sidebar'),
   sidebarBackdrop: document.getElementById('sidebarBackdrop'),
   toggleSidebarBtn: document.getElementById('toggleSidebarBtn'),
@@ -106,6 +108,7 @@ const el = {
   quickAddForm: document.getElementById('quickAddForm'),
   quickAddInput: document.getElementById('quickAddInput'),
   quickAddSectionSelect: document.getElementById('quickAddSectionSelect'),
+  quickAddError: document.getElementById('quickAddError'),
   addSectionBtn: document.getElementById('addSectionBtn'),
   activeFiltersChips: document.getElementById('activeFiltersChips'),
   reuseTabToggle: document.getElementById('reuseTabToggle'),
@@ -150,6 +153,7 @@ const el = {
   editTickerDialog: document.getElementById('editTickerDialog'),
   editTickerForm: document.getElementById('editTickerForm'),
   editSymbolInput: document.getElementById('editSymbolInput'),
+  editSymbolError: document.getElementById('editSymbolError'),
   editSectionSelect: document.getElementById('editSectionSelect'),
   editDescInput: document.getElementById('editDescInput'),
   editTagsInput: document.getElementById('editTagsInput'),
@@ -161,6 +165,7 @@ const el = {
   settingsDialog: document.getElementById('settingsDialog'),
   settingsForm: document.getElementById('settingsForm'),
   settingsBaseUrl: document.getElementById('settingsBaseUrl'),
+  settingsBaseUrlError: document.getElementById('settingsBaseUrlError'),
   settingsInterval: document.getElementById('settingsInterval'),
   settingsTabBehavior: document.getElementById('settingsTabBehavior'),
   settingsFinnhubKey: document.getElementById('settingsFinnhubKey'),
@@ -178,6 +183,7 @@ const el = {
   confirmInputGroup: document.getElementById('confirmInputGroup'),
   confirmInputLabel: document.getElementById('confirmInputLabel'),
   confirmInput: document.getElementById('confirmInput'),
+  confirmInputError: document.getElementById('confirmInputError'),
   confirmSubmitBtn: document.getElementById('confirmSubmitBtn'),
 };
 
@@ -211,13 +217,19 @@ const chartPreview = new TradingViewChartPreview(el.previewChartWrap);
 const quotesTable = new TradingViewQuotesTable(el.quotesTableMount);
 
 const quoteManager = new QuoteManager(({ loading }) => {
-  el.refreshQuotesBtn.classList.toggle('loading', Boolean(loading));
+  const isBusy = Boolean(loading);
+  el.refreshQuotesBtn.classList.toggle('loading', isBusy);
+  el.refreshQuotesBtn.setAttribute('aria-busy', String(isBusy));
   updateQuotesStatusBadge();
   if (!document.activeElement?.closest('.section-inline-add')) {
     renderTickerList();
   }
   renderPreviewPane();
 });
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+}
 
 // ============================================================================
 // Helpers
@@ -292,6 +304,7 @@ function createSvgIcon(paths, size = 14) {
   svg.setAttribute('stroke-width', '2');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
   for (const d of paths) {
     const p = document.createElementNS(ns, 'path');
     p.setAttribute('d', d);
@@ -308,6 +321,7 @@ function createFlagSvg(size = 13) {
   svg.setAttribute('width', String(size));
   svg.setAttribute('height', String(Math.round(size * 0.86)));
   svg.setAttribute('fill', 'currentColor');
+  svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(ns, 'path');
   path.setAttribute('d', 'M14 12L10 6l4-6H0v12z');
   svg.appendChild(path);
@@ -349,6 +363,7 @@ function showToast(message, { tone = 'default', actionLabel = null, onAction = n
 function openConfirmModal({ title, message, submitLabel = 'Confirm', danger = false, inputLabel = null, inputValue = '', placeholder = '' }) {
   return new Promise(resolve => {
     confirmResolver = resolve;
+    setFieldError(el.confirmInputError, el.confirmInput, '');
     el.confirmTitle.textContent = title;
     el.confirmMessage.textContent = message || '';
     el.confirmMessage.classList.toggle('hidden', !message);
@@ -480,15 +495,37 @@ function getVisibleFlatRows() {
 // Rendering
 // ============================================================================
 
+let mobileSidebarAnimTimer = null;
+
 function applySidebarState() {
+  const isMobile = window.innerWidth <= 780;
+  if (isMobile) {
+    el.appShell.classList.remove('sidebar-collapsed');
+    el.toggleSidebarBtn.setAttribute('aria-expanded', String(el.sidebar.classList.contains('open')));
+    return;
+  }
+  if (el.sidebar.classList.contains('open')) {
+    el.sidebar.classList.remove('open', 'is-animating');
+    el.sidebarBackdrop.classList.add('hidden');
+  }
   el.appShell.classList.toggle('sidebar-collapsed', sidebarCollapsed);
   el.toggleSidebarBtn.setAttribute('aria-expanded', String(!sidebarCollapsed));
 }
 
+function setMobileSidebarOpen(open) {
+  clearTimeout(mobileSidebarAnimTimer);
+  el.sidebar.classList.add('is-animating');
+  el.sidebar.classList.toggle('open', open);
+  el.sidebarBackdrop.classList.toggle('hidden', !open);
+  el.toggleSidebarBtn.setAttribute('aria-expanded', String(open));
+  mobileSidebarAnimTimer = setTimeout(() => {
+    el.sidebar.classList.remove('is-animating');
+  }, 220);
+}
+
 function toggleSidebar() {
   if (window.innerWidth <= 780) {
-    const opened = el.sidebar.classList.toggle('open');
-    el.sidebarBackdrop.classList.toggle('hidden', !opened);
+    setMobileSidebarOpen(!el.sidebar.classList.contains('open'));
     return;
   }
   sidebarCollapsed = !sidebarCollapsed;
@@ -519,15 +556,96 @@ function updateQuickAddPlaceholder() {
     const wlId = (el.quickAddSectionSelect.value || '').replace(/^wl::/, '');
     const wl = state.watchlists.find(w => w.id === wlId) || state.watchlists[0];
     el.quickAddInput.placeholder = wl
-      ? `Add ticker(s) to "${wl.name}"... (A)`
-      : 'Add ticker(s): NASDAQ:NVDA, BTCUSDT, or URL (A)';
+      ? `Add ticker(s) to “${wl.name}”…`
+      : 'Add NASDAQ:NVDA, BTCUSDT, or a TradingView URL…';
     return;
   }
   const wl = getActiveWatchlist();
   const sec = wl?.sections.find(s => s.id === el.quickAddSectionSelect.value);
   el.quickAddInput.placeholder = sec
-    ? `Add ticker(s) to "${sec.name}"... (A)`
-    : 'Add ticker(s): NASDAQ:NVDA, BTCUSDT, or URL (A)';
+    ? `Add ticker(s) to “${sec.name}”…`
+    : 'Add NASDAQ:NVDA, BTCUSDT, or a TradingView URL…';
+}
+
+function syncStateToUrl() {
+  if (!state) return;
+  try {
+    const url = new URL(window.location.href);
+    const params = url.searchParams;
+
+    if (state.activeView) params.set('view', state.activeView);
+    else params.delete('view');
+
+    const activeMode = quotesTableMode ? 'quotes' : state.settings.mode;
+    if (activeMode && activeMode !== 'direct') params.set('mode', activeMode);
+    else params.delete('mode');
+
+    if (searchQuery) params.set('q', searchQuery);
+    else params.delete('q');
+
+    if (activeFlagFilter) params.set('flag', activeFlagFilter);
+    else params.delete('flag');
+
+    if (state.settings.sortBy && state.settings.sortBy !== 'manual') params.set('sort', state.settings.sortBy);
+    else params.delete('sort');
+
+    const selectedFound = findTicker(selectedTickerId);
+    if (selectedFound && !quotesTableMode && state.settings.mode === 'preview') {
+      params.set('symbol', selectedFound.item.fullSymbol);
+    } else {
+      params.delete('symbol');
+    }
+
+    const next = `${url.pathname}${params.toString() ? `?${params.toString()}` : ''}${url.hash}`;
+    if (next !== `${location.pathname}${location.search}${location.hash}`) {
+      history.replaceState(null, '', next);
+    }
+  } catch {
+    // Ignore history API errors in restricted contexts
+  }
+}
+
+function applyInitialUrlParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const viewParam = params.get('view');
+    if (viewParam === 'all' || (viewParam && state.watchlists.some(w => w.id === viewParam))) {
+      state.activeView = viewParam;
+    }
+    const modeParam = params.get('mode');
+    if (modeParam === 'quotes') {
+      quotesTableMode = true;
+    } else if (modeParam === 'preview' || modeParam === 'direct') {
+      quotesTableMode = false;
+      state.settings.mode = modeParam;
+    }
+    const qParam = params.get('q');
+    if (qParam) {
+      searchQuery = qParam.trim();
+      el.searchInput.value = searchQuery;
+    }
+    const flagParam = params.get('flag');
+    if (flagParam && FLAG_COLORS.some(f => f.id === flagParam)) {
+      activeFlagFilter = flagParam;
+    }
+    const sortParam = params.get('sort');
+    if (['manual', 'symbol', 'exchange', 'flag', 'recent'].includes(sortParam)) {
+      state.settings.sortBy = sortParam;
+    }
+    const symParam = params.get('symbol');
+    if (symParam) {
+      const upper = symParam.toUpperCase();
+      for (const wl of state.watchlists) {
+        const hit = wl.items.find(i => i.fullSymbol.toUpperCase() === upper || i.symbol.toUpperCase() === upper);
+        if (hit) {
+          selectedTickerId = hit.id;
+          break;
+        }
+      }
+    }
+  } catch {
+    // Ignore malformed query strings
+  }
 }
 
 function getScopedItems() {
@@ -542,11 +660,11 @@ function updateQuotesStatusBadge() {
   const items = getScopedItems();
   const resolvedCount = items.filter(it => quoteManager.get(it.fullSymbol)).length;
   if (quoteManager.loading && resolvedCount === 0) {
-    el.quotesStatusLabel.textContent = 'Loading...';
+    el.quotesStatusLabel.textContent = 'Loading…';
   } else if (items.length === 0) {
-    el.quotesStatusLabel.textContent = 'Live data';
+    el.quotesStatusLabel.textContent = 'Live Data';
   } else {
-    el.quotesStatusLabel.textContent = `${resolvedCount}/${items.length} live`;
+    el.quotesStatusLabel.textContent = `${formatCount(resolvedCount)}/${formatCount(items.length)} live`;
   }
 }
 
@@ -591,26 +709,40 @@ function renderAll() {
     renderPreviewPane();
     triggerQuotesRefresh(false);
   }
+  syncStateToUrl();
 }
 
 function applyTheme() {
-  document.documentElement.dataset.theme = state.settings.theme === 'light' ? 'light' : 'dark';
+  const isLight = state.settings.theme === 'light';
+  document.documentElement.dataset.theme = isLight ? 'light' : 'dark';
+  if (el.themeColorMeta) {
+    el.themeColorMeta.setAttribute('content', isLight ? '#ffffff' : '#000000');
+  }
+  const toggleLabel = isLight ? 'Switch to Dark Theme' : 'Switch to Light Theme';
+  el.themeToggleBtn.setAttribute('aria-label', toggleLabel);
+  el.themeToggleBtn.title = toggleLabel;
 }
 
 function renderSidebar() {
   const total = getTotalTickerCount();
-  el.totalTickerBadge.textContent = `${total} ${total === 1 ? 'ticker' : 'tickers'} · Unlimited`;
-  el.allTickersCount.textContent = String(total);
-  el.allTickersNav.classList.toggle('active', state.activeView === 'all');
+  el.totalTickerBadge.textContent = `${formatCount(total)} ${total === 1 ? 'ticker' : 'tickers'} · Unlimited`;
+  el.allTickersCount.textContent = formatCount(total);
+  const isAllActive = state.activeView === 'all';
+  el.allTickersNav.classList.toggle('active', isAllActive);
+  if (isAllActive) el.allTickersNav.setAttribute('aria-current', 'page');
+  else el.allTickersNav.removeAttribute('aria-current');
 
-  // Watchlist nav list
-  el.watchlistNav.textContent = '';
+  // Semantic <ul><li><button> watchlist nav list batched via DocumentFragment
+  const navFrag = document.createDocumentFragment();
   for (const wl of state.watchlists) {
-    const itemWrap = document.createElement('div');
-    itemWrap.className = 'nav-item';
-    itemWrap.setAttribute('role', 'listitem');
-    itemWrap.tabIndex = 0;
-    if (state.activeView === wl.id) itemWrap.classList.add('active');
+    const li = document.createElement('li');
+    li.className = 'watchlist-nav-li';
+    if (state.activeView === wl.id) li.classList.add('active');
+
+    const navBtn = document.createElement('button');
+    navBtn.type = 'button';
+    navBtn.className = 'nav-item';
+    if (state.activeView === wl.id) navBtn.setAttribute('aria-current', 'page');
 
     const left = document.createElement('span');
     left.className = 'nav-item-left';
@@ -620,13 +752,17 @@ function renderSidebar() {
     nameSpan.textContent = wl.name;
     left.appendChild(nameSpan);
 
-    const right = document.createElement('span');
-    right.className = 'nav-item-right';
-
     const countSpan = document.createElement('span');
     countSpan.className = 'nav-count';
-    countSpan.textContent = String(wl.items.length);
-    right.appendChild(countSpan);
+    countSpan.textContent = formatCount(wl.items.length);
+
+    navBtn.append(left, countSpan);
+    navBtn.addEventListener('click', () => {
+      state.activeView = wl.id;
+      closeMobileSidebar();
+      save();
+      renderAll();
+    });
 
     const actions = document.createElement('span');
     actions.className = 'nav-item-actions';
@@ -634,7 +770,7 @@ function renderSidebar() {
     const dupBtn = document.createElement('button');
     dupBtn.type = 'button';
     dupBtn.className = 'icon-btn icon-btn-xs';
-    dupBtn.title = 'Duplicate watchlist';
+    dupBtn.title = 'Duplicate Watchlist';
     dupBtn.setAttribute('aria-label', `Duplicate ${wl.name}`);
     dupBtn.appendChild(createSvgIcon(['M9 9h10v10H9z', 'M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1'], 12));
     dupBtn.addEventListener('click', (e) => {
@@ -647,7 +783,7 @@ function renderSidebar() {
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'icon-btn icon-btn-xs icon-btn-danger';
-      delBtn.title = 'Delete watchlist';
+      delBtn.title = 'Delete Watchlist';
       delBtn.setAttribute('aria-label', `Delete ${wl.name}`);
       delBtn.appendChild(createSvgIcon(['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6'], 12));
       delBtn.addEventListener('click', (e) => {
@@ -657,41 +793,27 @@ function renderSidebar() {
       actions.appendChild(delBtn);
     }
 
-    right.appendChild(actions);
-    itemWrap.appendChild(left);
-    itemWrap.appendChild(right);
-
-    const activate = () => {
-      state.activeView = wl.id;
-      closeMobileSidebar();
-      save();
-      renderAll();
-    };
-    itemWrap.addEventListener('click', activate);
-    itemWrap.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        activate();
-      }
-    });
+    li.append(navBtn, actions);
 
     // Drop target: drag a ticker onto a watchlist to move it there
-    itemWrap.addEventListener('dragover', (e) => {
+    li.addEventListener('dragover', (e) => {
       if (!dragPayload || dragPayload.watchlistId === wl.id) return;
       e.preventDefault();
-      itemWrap.classList.add('drag-over');
+      li.classList.add('drag-over');
     });
-    itemWrap.addEventListener('dragleave', () => itemWrap.classList.remove('drag-over'));
-    itemWrap.addEventListener('drop', (e) => {
-      itemWrap.classList.remove('drag-over');
+    li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
+    li.addEventListener('drop', (e) => {
+      li.classList.remove('drag-over');
       if (!dragPayload || dragPayload.watchlistId === wl.id) return;
       e.preventDefault();
       moveTickerToWatchlist(dragPayload.watchlistId, dragPayload.tickerId, wl.id);
       dragPayload = null;
     });
 
-    el.watchlistNav.appendChild(itemWrap);
+    navFrag.appendChild(li);
   }
+  el.watchlistNav.textContent = '';
+  el.watchlistNav.appendChild(navFrag);
 
   // Flag filter chips
   const flagCounts = Object.fromEntries(FLAG_COLORS.map(f => [f.id, 0]));
@@ -705,29 +827,34 @@ function renderSidebar() {
   }
 
   el.clearFlagFilterBtn.classList.toggle('hidden', !activeFlagFilter);
-  el.flagFilterGrid.textContent = '';
+  const flagFrag = document.createDocumentFragment();
   for (const flag of FLAG_COLORS) {
+    const isActive = activeFlagFilter === flag.id;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'flag-filter-btn';
-    if (activeFlagFilter === flag.id) btn.classList.add('active');
+    if (isActive) btn.classList.add('active');
+    btn.setAttribute('aria-pressed', String(isActive));
     btn.title = `Filter ${flag.label} flagged tickers`;
 
     const sw = document.createElement('span');
     sw.className = 'flag-swatch';
+    sw.setAttribute('aria-hidden', 'true');
     sw.style.background = flag.hex;
     btn.appendChild(sw);
 
     const lbl = document.createElement('span');
-    lbl.textContent = flagCounts[flag.id] > 0 ? `${flag.label} (${flagCounts[flag.id]})` : flag.label;
+    lbl.textContent = flagCounts[flag.id] > 0 ? `${flag.label} (${formatCount(flagCounts[flag.id])})` : flag.label;
     btn.appendChild(lbl);
 
     btn.addEventListener('click', () => {
       activeFlagFilter = activeFlagFilter === flag.id ? null : flag.id;
       renderAll();
     });
-    el.flagFilterGrid.appendChild(btn);
+    flagFrag.appendChild(btn);
   }
+  el.flagFilterGrid.textContent = '';
+  el.flagFilterGrid.appendChild(flagFrag);
 }
 
 function renderTopbar() {
@@ -735,24 +862,33 @@ function renderTopbar() {
   const wl = getActiveWatchlist();
 
   if (isAll) {
+    const total = getTotalTickerCount();
+    const listCount = state.watchlists.length;
     el.activeListTitle.textContent = 'All Tickers';
-    el.activeListMeta.textContent = `${getTotalTickerCount()} across ${state.watchlists.length} lists`;
+    el.activeListMeta.textContent = `${formatCount(total)} across ${formatCount(listCount)} ${listCount === 1 ? 'list' : 'lists'}`;
     el.listHeaderActions.classList.add('hidden');
   } else if (wl) {
+    const itemCount = wl.items.length;
+    const groupCount = wl.sections.length;
     el.activeListTitle.textContent = wl.name;
-    el.activeListMeta.textContent = `${wl.items.length} ${wl.items.length === 1 ? 'ticker' : 'tickers'} · ${wl.sections.length} ${wl.sections.length === 1 ? 'section' : 'sections'}`;
+    el.activeListMeta.textContent = `${formatCount(itemCount)} ${itemCount === 1 ? 'ticker' : 'tickers'} · ${formatCount(groupCount)} ${groupCount === 1 ? 'group' : 'groups'}`;
     el.listHeaderActions.classList.remove('hidden');
   }
 
   const isPreview = !quotesTableMode && state.settings.mode === 'preview';
-  el.modeDirectBtn.classList.toggle('active', !quotesTableMode && !isPreview);
+  const isDirect = !quotesTableMode && !isPreview;
+  el.modeDirectBtn.classList.toggle('active', isDirect);
+  el.modeDirectBtn.setAttribute('aria-pressed', String(isDirect));
   el.modePreviewBtn.classList.toggle('active', isPreview);
+  el.modePreviewBtn.setAttribute('aria-pressed', String(isPreview));
   el.modeQuotesBtn.classList.toggle('active', quotesTableMode);
+  el.modeQuotesBtn.setAttribute('aria-pressed', String(quotesTableMode));
   el.contentSplit.classList.toggle('hidden', quotesTableMode);
   el.contentSplit.classList.toggle('with-preview', isPreview);
   el.splitResizer.classList.toggle('hidden', !isPreview);
   el.previewPane.classList.toggle('hidden', !isPreview);
   el.quotesTablePane.classList.toggle('hidden', !quotesTableMode);
+  if (isPreview) syncResizerAria();
 
   const showBanner = !state.hasImportedFromTV && !state.settings.bannerDismissed;
   el.importBanner.classList.toggle('hidden', !showBanner);
@@ -810,7 +946,8 @@ function renderSubbar() {
     chip.className = 'filter-chip';
     const sw = document.createElement('span');
     sw.className = 'flag-swatch';
-    sw.style.background = fObj?.hex || '#2962ff';
+    sw.setAttribute('aria-hidden', 'true');
+    sw.style.background = fObj?.hex || '#3291ff';
     chip.appendChild(sw);
     chip.appendChild(document.createTextNode(`Flag: ${fObj?.label || activeFlagFilter}`));
     const x = document.createElement('button');
@@ -828,7 +965,7 @@ function renderSubbar() {
   if (searchQuery) {
     const chip = document.createElement('span');
     chip.className = 'filter-chip';
-    chip.appendChild(document.createTextNode(`Search: "${searchQuery}"`));
+    chip.appendChild(document.createTextNode(`Search: “${searchQuery}”`));
     const x = document.createElement('button');
     x.type = 'button';
     x.setAttribute('aria-label', 'Clear search');
@@ -848,14 +985,14 @@ function renderSubbar() {
     const modeMsg = state.settings.mode === 'preview'
       ? 'Click to preview chart · Double-click or Enter opens TradingView'
       : 'Click any ticker to open in TradingView';
-    const tabMsg = state.settings.tabBehavior === 'reuse' ? 'Reusing 1 TV tab' : 'New tab per click';
+    const tabMsg = state.settings.tabBehavior === 'reuse' ? 'Reusing 1 tab' : 'New tab per click';
     hint.textContent = `${modeMsg} · ${tabMsg}`;
     el.activeFiltersChips.appendChild(hint);
   }
 }
 
 function renderTickerList() {
-  el.tickerListContainer.textContent = '';
+  const frag = document.createDocumentFragment();
 
   if (state.activeView === 'all') {
     let anyRendered = false;
@@ -869,17 +1006,23 @@ function renderTickerList() {
         items,
         isAllView: true,
       });
-      el.tickerListContainer.appendChild(block);
+      frag.appendChild(block);
     }
 
+    el.tickerListContainer.textContent = '';
     if (!anyRendered) {
-      renderEmptyState();
+      renderEmptyState(Boolean(searchQuery || activeFlagFilter));
+    } else {
+      el.tickerListContainer.appendChild(frag);
     }
     return;
   }
 
   const wl = getActiveWatchlist();
-  if (!wl) return;
+  if (!wl) {
+    el.tickerListContainer.textContent = '';
+    return;
+  }
 
   const isFiltering = Boolean(searchQuery || activeFlagFilter);
   let visibleMatches = 0;
@@ -897,13 +1040,16 @@ function renderTickerList() {
       isAllView: false,
       forceExpanded: isFiltering,
     });
-    el.tickerListContainer.appendChild(block);
+    frag.appendChild(block);
   }
 
+  el.tickerListContainer.textContent = '';
   if (isFiltering && visibleMatches === 0) {
     renderEmptyState(true);
   } else if (!isFiltering && wl.items.length === 0 && wl.sections.length === 0) {
     renderEmptyState(false);
+  } else {
+    el.tickerListContainer.appendChild(frag);
   }
 }
 
@@ -911,14 +1057,14 @@ function renderEmptyState(isFilterEmpty = false) {
   const box = document.createElement('div');
   box.className = 'empty-state';
 
-  const h3 = document.createElement('h3');
-  h3.textContent = isFilterEmpty ? 'No matching tickers' : 'This watchlist is empty';
-  box.appendChild(h3);
+  const h2 = document.createElement('h2');
+  h2.textContent = isFilterEmpty ? 'No Matching Tickers' : 'Empty Watchlist';
+  box.appendChild(h2);
 
   const p = document.createElement('p');
   p.textContent = isFilterEmpty
     ? 'Try clearing your search or color flag filter.'
-    : 'Add symbols using the quick-add box above, or import your existing watchlist straight from TradingView.';
+    : 'Add symbols using the bar above, or import your existing watchlist from TradingView.';
   box.appendChild(p);
 
   const actions = document.createElement('div');
@@ -928,7 +1074,7 @@ function renderEmptyState(isFilterEmpty = false) {
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'btn btn-ghost btn-sm';
-    clearBtn.textContent = 'Clear filters';
+    clearBtn.textContent = 'Clear Filters';
     clearBtn.addEventListener('click', () => {
       searchQuery = '';
       el.searchInput.value = '';
@@ -975,12 +1121,14 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
       }
       sectionDragPayload = { watchlistId: watchlist.id, sectionId: section.id };
       block.classList.add('section-dragging');
+      document.body.classList.add('is-dragging');
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', `section:${section.id}`);
     });
 
     header.addEventListener('dragend', () => {
       block.classList.remove('section-dragging');
+      document.body.classList.remove('is-dragging');
       document.querySelectorAll('.section-drop-before, .section-drop-after').forEach(n => {
         n.classList.remove('section-drop-before', 'section-drop-after');
       });
@@ -988,9 +1136,15 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
     });
   }
 
+  const heading = document.createElement('h2');
+  heading.className = 'section-heading';
+
   const toggleBtn = document.createElement('button');
   toggleBtn.type = 'button';
   toggleBtn.className = 'section-toggle';
+  if (!isAllView) {
+    toggleBtn.setAttribute('aria-expanded', String(!(section.collapsed && !forceExpanded)));
+  }
   const chevron = createSvgIcon(['M6 9l6 6 6-6'], 14);
   chevron.classList.add('section-chevron');
   toggleBtn.appendChild(chevron);
@@ -1002,7 +1156,7 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
 
   const count = document.createElement('span');
   count.className = 'section-count';
-  count.textContent = String(items.length);
+  count.textContent = formatCount(items.length);
   toggleBtn.appendChild(count);
 
   toggleBtn.addEventListener('click', () => {
@@ -1015,8 +1169,10 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
     section.collapsed = !section.collapsed;
     save();
     block.classList.toggle('collapsed', section.collapsed);
+    toggleBtn.setAttribute('aria-expanded', String(!section.collapsed));
   });
-  header.appendChild(toggleBtn);
+  heading.appendChild(toggleBtn);
+  header.appendChild(heading);
 
   // Clean compact section actions: direct "+" add + "⋯" menu (keeps group titles readable on every screen size!)
   const actions = document.createElement('div');
@@ -1026,7 +1182,7 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
     const addHereBtn = document.createElement('button');
     addHereBtn.type = 'button';
     addHereBtn.className = 'icon-btn icon-btn-xs';
-    addHereBtn.title = `Add ticker to ${section.name}`;
+    addHereBtn.title = `Add Ticker to ${section.name}`;
     addHereBtn.setAttribute('aria-label', `Add ticker to ${section.name}`);
     addHereBtn.appendChild(createSvgIcon(['M12 5v14', 'M5 12h14'], 13));
     addHereBtn.addEventListener('click', (e) => {
@@ -1049,8 +1205,10 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
     const menuBtn = document.createElement('button');
     menuBtn.type = 'button';
     menuBtn.className = 'icon-btn icon-btn-xs';
-    menuBtn.title = `Group options (${section.name})`;
+    menuBtn.title = `Group Options (${section.name})`;
     menuBtn.setAttribute('aria-label', `Group options for ${section.name}`);
+    menuBtn.setAttribute('aria-haspopup', 'menu');
+    menuBtn.setAttribute('aria-expanded', 'false');
     menuBtn.appendChild(createSvgIcon(['M12 12h.01', 'M19 12h.01', 'M5 12h.01'], 14));
     menuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1061,7 +1219,7 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
     const openAllBtn = document.createElement('button');
     openAllBtn.type = 'button';
     openAllBtn.className = 'icon-btn icon-btn-xs';
-    openAllBtn.title = `Open all ${items.length} tickers in TradingView tabs`;
+    openAllBtn.title = `Open all ${formatCount(items.length)} ${items.length === 1 ? 'ticker' : 'tickers'} in TradingView tabs`;
     openAllBtn.setAttribute('aria-label', `Open all in ${section.name}`);
     openAllBtn.appendChild(createSvgIcon(['M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6', 'M15 3h6v6', 'M10 14L21 3'], 13));
     openAllBtn.addEventListener('click', () => openAllSectionItems(section.name, items));
@@ -1112,15 +1270,28 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
     });
   }
 
-  // Optional inline quick-add bar right inside this section
+  // Optional inline add bar right inside this group
   if (!isAllView && inlineAddSectionId === section.id) {
     const inlineForm = document.createElement('form');
     inlineForm.className = 'section-inline-add';
+    inlineForm.noValidate = true;
+
+    const errId = `inlineAddErr_${section.id}`;
     const inp = document.createElement('input');
     inp.type = 'text';
-    inp.placeholder = `Add ticker(s) to ${section.name}... (Enter)`;
+    inp.name = 'inlineTickerSymbol';
+    inp.setAttribute('aria-label', `Add ticker to ${section.name}`);
+    inp.setAttribute('aria-describedby', errId);
+    inp.placeholder = `Add ticker(s) to “${section.name}”…`;
     inp.autocomplete = 'off';
     inp.spellcheck = false;
+
+    const inlineErr = document.createElement('p');
+    inlineErr.id = errId;
+    inlineErr.className = 'inline-field-error hidden';
+    inlineErr.setAttribute('role', 'alert');
+
+    inp.addEventListener('input', () => setFieldError(inlineErr, inp, ''));
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -1132,7 +1303,6 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
     const addBtn = document.createElement('button');
     addBtn.type = 'submit';
     addBtn.className = 'btn btn-primary btn-sm';
-    addBtn.style.height = '30px';
     addBtn.textContent = 'Add';
 
     const closeBtn = document.createElement('button');
@@ -1148,18 +1318,24 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
 
     inlineForm.addEventListener('submit', (e) => {
       e.preventDefault();
+      setFieldError(inlineErr, inp, '');
       const val = inp.value.trim();
-      if (!val) return;
-      const addedCount = addTickersToTarget(val, watchlist, section.id);
+      if (!val) {
+        setFieldError(inlineErr, inp, 'Enter a ticker symbol (such as NASDAQ:NVDA or AAPL) or paste a TradingView URL.');
+        return;
+      }
+      const { addedCount, invalid } = addTickersToTarget(val, watchlist, section.id);
       if (addedCount > 0) {
         inp.value = '';
         inlineAddSectionId = null;
         renderAll();
         scrollRowIntoView(selectedTickerId);
+      } else if (invalid.length > 0) {
+        setFieldError(inlineErr, inp, `Couldn’t parse “${invalid[0]}”. Enter symbols like NASDAQ:NVDA, BTCUSDT, or a TradingView URL.`);
       }
     });
 
-    inlineForm.append(inp, addBtn, closeBtn);
+    inlineForm.append(inp, addBtn, closeBtn, inlineErr);
     block.appendChild(inlineForm);
   }
 
@@ -1170,7 +1346,7 @@ function createSectionBlock({ watchlist, section, sectionIndex = 0, items, isAll
   if (items.length === 0) {
     const emptyRow = document.createElement('div');
     emptyRow.className = 'section-empty-drop';
-    emptyRow.textContent = 'No tickers yet — click + above or drag tickers here.';
+    emptyRow.textContent = 'No tickers yet. Click + above or drag tickers here.';
     rowsWrap.appendChild(emptyRow);
   } else {
     for (const item of items) {
@@ -1207,6 +1383,8 @@ function createTickerRow(watchlist, item, isAllView) {
   if (item.flag) flagBtn.dataset.flag = item.flag;
   flagBtn.title = item.flag ? `Flag: ${item.flag} (click to change)` : 'Add color flag';
   flagBtn.setAttribute('aria-label', `Flag ${item.fullSymbol}`);
+  flagBtn.setAttribute('aria-haspopup', 'menu');
+  flagBtn.setAttribute('aria-expanded', 'false');
   flagBtn.appendChild(createFlagSvg(13));
   flagBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1231,12 +1409,14 @@ function createTickerRow(watchlist, item, isAllView) {
 
   const symSpan = document.createElement('span');
   symSpan.className = 'ticker-symbol';
+  symSpan.setAttribute('translate', 'no');
   symSpan.textContent = item.symbol;
   ident.appendChild(symSpan);
 
   if (item.exchange) {
     const exSpan = document.createElement('span');
     exSpan.className = 'exchange-pill';
+    exSpan.setAttribute('translate', 'no');
     exSpan.textContent = item.exchange;
     ident.appendChild(exSpan);
   }
@@ -1274,6 +1454,8 @@ function createTickerRow(watchlist, item, isAllView) {
   if (item.notes.trim()) {
     const noteIcon = document.createElement('span');
     noteIcon.className = 'note-indicator';
+    noteIcon.setAttribute('role', 'img');
+    noteIcon.setAttribute('aria-label', 'Has notes');
     noteIcon.title = item.notes.slice(0, 140);
     noteIcon.appendChild(createSvgIcon(['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6', 'M8 13h8', 'M8 17h5'], 13));
     details.appendChild(noteIcon);
@@ -1355,14 +1537,15 @@ function createTickerRow(watchlist, item, isAllView) {
     const priceSpan = document.createElement('span');
     priceSpan.className = 'metric-price';
     priceSpan.style.color = 'var(--text-muted)';
-    priceSpan.textContent = '...';
+    priceSpan.textContent = '…';
     metrics.appendChild(priceSpan);
   } else {
     const fallbackBtn = document.createElement('button');
     fallbackBtn.type = 'button';
     fallbackBtn.className = 'metric-empty-btn';
     fallbackBtn.textContent = '—';
-    fallbackBtn.title = `No zero-key REST quote for ${item.fullSymbol}. Click to view Live Quotes table, or add a free Finnhub / Twelve Data key in Settings.`;
+    fallbackBtn.setAttribute('aria-label', `View live quotes for ${item.fullSymbol}`);
+    fallbackBtn.title = `No zero-key REST quote for ${item.fullSymbol}. Click to view Live Quotes table, or add a free Finnhub or Twelve Data key in Settings.`;
     fallbackBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       quotesTableMode = true;
@@ -1426,6 +1609,7 @@ function createTickerRow(watchlist, item, isAllView) {
     openLink.rel = 'noopener noreferrer';
   }
   openLink.title = `Open ${item.fullSymbol} on TradingView`;
+  openLink.setAttribute('aria-label', `Open ${item.fullSymbol} on TradingView`);
   const lbl = document.createElement('span');
   lbl.textContent = 'Chart';
   openLink.appendChild(lbl);
@@ -1442,12 +1626,14 @@ function createTickerRow(watchlist, item, isAllView) {
   row.addEventListener('dragstart', (e) => {
     dragPayload = { watchlistId: watchlist.id, tickerId: item.id };
     row.classList.add('dragging');
+    document.body.classList.add('is-dragging');
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', item.fullSymbol);
   });
 
   row.addEventListener('dragend', () => {
     row.classList.remove('dragging');
+    document.body.classList.remove('is-dragging');
     document.querySelectorAll('.drop-before, .drop-after, .drag-over-section, .drag-over').forEach(n => {
       n.classList.remove('drop-before', 'drop-after', 'drag-over-section', 'drag-over');
     });
@@ -1491,6 +1677,7 @@ function selectTicker(tickerId, watchlistId = null) {
   if (activeRow) activeRow.classList.add('selected');
   if (state.settings.mode === 'preview') {
     renderPreviewPane(watchlistId);
+    syncStateToUrl();
   }
 }
 
@@ -1518,6 +1705,8 @@ function renderPreviewPane(preferredWatchlistId = null) {
     el.previewFlagBtn.appendChild(createFlagSvg(14));
     el.previewLiveQuote.classList.add('hidden');
     el.previewLaunchLink.href = normalizeChartBaseUrl(state.settings.chartBaseUrl);
+    el.previewLaunchLink.title = 'Open in TradingView';
+    el.previewLaunchLink.setAttribute('aria-label', 'Open in TradingView');
     chartPreview.clear();
     return;
   }
@@ -1558,6 +1747,8 @@ function renderPreviewPane(preferredWatchlistId = null) {
   el.previewFlagBtn.appendChild(createFlagSvg(14));
 
   el.previewLaunchLink.href = buildTradingViewUrl(item.fullSymbol, state.settings);
+  el.previewLaunchLink.title = `Open ${item.fullSymbol} in TradingView`;
+  el.previewLaunchLink.setAttribute('aria-label', `Open ${item.fullSymbol} in TradingView`);
   if (state.settings.tabBehavior === 'reuse') {
     el.previewLaunchLink.target = 'tv_tracker_chart';
     el.previewLaunchLink.removeAttribute('rel');
@@ -1579,9 +1770,9 @@ function renderPreviewPane(preferredWatchlistId = null) {
 async function createNewWatchlist() {
   const name = await openConfirmModal({
     title: 'New Watchlist',
-    inputLabel: 'Watchlist name',
-    placeholder: 'e.g. Swing Setups, Semis, Crypto Watch...',
-    submitLabel: 'Create',
+    inputLabel: 'Watchlist Name',
+    placeholder: 'e.g. Swing Setups, Semis, Crypto Watch…',
+    submitLabel: 'Create Watchlist',
   });
   if (typeof name !== 'string' || !name.trim()) return;
 
@@ -1596,7 +1787,7 @@ async function createNewWatchlist() {
   state.activeView = wl.id;
   save();
   renderAll();
-  showToast(`Created watchlist "${wl.name}"`, { tone: 'success' });
+  showToast(`Created watchlist “${wl.name}”`, { tone: 'success' });
 }
 
 function duplicateWatchlist(watchlistId) {
@@ -1625,7 +1816,7 @@ function duplicateWatchlist(watchlistId) {
   state.activeView = copy.id;
   save();
   renderAll();
-  showToast(`Duplicated "${src.name}"`, { tone: 'success' });
+  showToast(`Duplicated “${src.name}”`, { tone: 'success' });
 }
 
 async function renameActiveWatchlist() {
@@ -1633,9 +1824,9 @@ async function renameActiveWatchlist() {
   if (!wl) return;
   const name = await openConfirmModal({
     title: 'Rename Watchlist',
-    inputLabel: 'Watchlist name',
+    inputLabel: 'Watchlist Name',
     inputValue: wl.name,
-    submitLabel: 'Save',
+    submitLabel: 'Save Name',
   });
   if (typeof name === 'string' && name.trim()) {
     wl.name = name.trim();
@@ -1649,8 +1840,8 @@ async function deleteWatchlist(watchlistId) {
   const wl = state.watchlists.find(w => w.id === watchlistId);
   if (!wl) return;
   const ok = await openConfirmModal({
-    title: `Delete "${wl.name}"?`,
-    message: `This will remove "${wl.name}" and its ${wl.items.length} tickers.`,
+    title: `Delete “${wl.name}”?`,
+    message: `This removes “${wl.name}” and its ${formatCount(wl.items.length)} ${wl.items.length === 1 ? 'ticker' : 'tickers'}.`,
     submitLabel: 'Delete Watchlist',
     danger: true,
   });
@@ -1663,7 +1854,7 @@ async function deleteWatchlist(watchlistId) {
   }
   save();
   renderAll();
-  showToast(`Deleted "${removed.name}"`, {
+  showToast(`Deleted “${removed.name}”`, {
     actionLabel: 'Undo',
     onAction: () => {
       state.watchlists.splice(idx, 0, removed);
@@ -1678,10 +1869,10 @@ async function createNewSection() {
   const wl = getActiveWatchlist();
   if (!wl) return;
   const name = await openConfirmModal({
-    title: 'New Section',
-    inputLabel: 'Section name',
-    placeholder: 'e.g. Tech, AI, Forex, Breakouts...',
-    submitLabel: 'Add Section',
+    title: 'New Group',
+    inputLabel: 'Group Name',
+    placeholder: 'e.g. Tech, AI, Forex, Breakouts…',
+    submitLabel: 'Add Group',
   });
   if (typeof name !== 'string' || !name.trim()) return;
 
@@ -1690,7 +1881,7 @@ async function createNewSection() {
   setPreferredAddSection(wl.id, sec.id);
   save();
   renderAll();
-  showToast(`Added section "${sec.name}"`, { tone: 'success' });
+  showToast(`Added group “${sec.name}”`, { tone: 'success' });
 }
 
 function reorderSection(watchlist, fromSectionId, toSectionId, position = 'before') {
@@ -1721,10 +1912,11 @@ function moveSectionByIndex(watchlist, fromIdx, toIdx) {
 async function openAllSectionItems(sectionName, items) {
   if (items.length === 0) return;
   if (items.length > 5) {
+    const countText = formatCount(items.length);
     const ok = await openConfirmModal({
-      title: `Open ${items.length} TradingView tabs?`,
-      message: `This will open ${items.length} browser tabs for "${sectionName}". Make sure pop-ups are allowed if your browser blocks multiple tabs.`,
-      submitLabel: `Open ${items.length} tabs`,
+      title: `Open ${countText} TradingView Tabs?`,
+      message: `This opens ${countText} browser tabs for “${sectionName}”. Allow pop-ups if your browser blocks multiple tabs.`,
+      submitLabel: `Open ${countText} Tabs`,
     });
     if (!ok) return;
   }
@@ -1738,13 +1930,19 @@ async function openAllSectionItems(sectionName, items) {
 
 function openSectionMenu(watchlist, section, sectionIndex, items, anchorEl) {
   closeFlagPopover();
+  if (sectionMenuTarget?.anchorEl) {
+    sectionMenuTarget.anchorEl.setAttribute('aria-expanded', 'false');
+  }
   sectionMenuTarget = { watchlistId: watchlist.id, sectionId: section.id, anchorEl };
+  anchorEl.setAttribute('aria-expanded', 'true');
   el.sectionMenuPopover.textContent = '';
 
   const addMenuItem = (label, iconPaths, onClick, { danger = false } = {}) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = danger ? 'menu-item-btn danger' : 'menu-item-btn';
+    btn.setAttribute('role', 'menuitem');
+    btn.tabIndex = -1;
     btn.appendChild(createSvgIcon(iconPaths, 14));
     const span = document.createElement('span');
     span.textContent = label;
@@ -1760,10 +1958,11 @@ function openSectionMenu(watchlist, section, sectionIndex, items, anchorEl) {
   const addDivider = () => {
     const d = document.createElement('div');
     d.className = 'menu-divider';
+    d.setAttribute('role', 'separator');
     el.sectionMenuPopover.appendChild(d);
   };
 
-  addMenuItem('Add ticker here', ['M12 5v14', 'M5 12h14'], () => {
+  addMenuItem('Add Ticker Here', ['M12 5v14', 'M5 12h14'], () => {
     setPreferredAddSection(watchlist.id, section.id);
     if (section.collapsed) {
       section.collapsed = false;
@@ -1777,7 +1976,7 @@ function openSectionMenu(watchlist, section, sectionIndex, items, anchorEl) {
   });
 
   if (items.length > 0) {
-    addMenuItem(`Open all (${items.length}) in TV`, ['M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6', 'M15 3h6v6', 'M10 14L21 3'], () => {
+    addMenuItem(`Open All (${formatCount(items.length)}) in TradingView`, ['M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6', 'M15 3h6v6', 'M10 14L21 3'], () => {
       openAllSectionItems(section.name, items);
     });
   }
@@ -1785,26 +1984,26 @@ function openSectionMenu(watchlist, section, sectionIndex, items, anchorEl) {
   if (watchlist.sections.length > 1) {
     addDivider();
     if (sectionIndex > 0) {
-      addMenuItem('Move group up', ['M18 15l-6-6-6 6'], () => moveSectionByIndex(watchlist, sectionIndex, sectionIndex - 1));
+      addMenuItem('Move Group Up', ['M18 15l-6-6-6 6'], () => moveSectionByIndex(watchlist, sectionIndex, sectionIndex - 1));
       if (sectionIndex > 1) {
-        addMenuItem('Move to top', ['M17 11l-5-5-5 5', 'M17 18l-5-5-5 5'], () => moveSectionByIndex(watchlist, sectionIndex, 0));
+        addMenuItem('Move to Top', ['M17 11l-5-5-5 5', 'M17 18l-5-5-5 5'], () => moveSectionByIndex(watchlist, sectionIndex, 0));
       }
     }
     if (sectionIndex < watchlist.sections.length - 1) {
-      addMenuItem('Move group down', ['M6 9l6 6 6-6'], () => moveSectionByIndex(watchlist, sectionIndex, sectionIndex + 1));
+      addMenuItem('Move Group Down', ['M6 9l6 6 6-6'], () => moveSectionByIndex(watchlist, sectionIndex, sectionIndex + 1));
       if (sectionIndex < watchlist.sections.length - 2) {
-        addMenuItem('Move to bottom', ['M7 13l5 5 5-5', 'M7 6l5 5 5-5'], () => moveSectionByIndex(watchlist, sectionIndex, watchlist.sections.length - 1));
+        addMenuItem('Move to Bottom', ['M7 13l5 5 5-5', 'M7 6l5 5 5-5'], () => moveSectionByIndex(watchlist, sectionIndex, watchlist.sections.length - 1));
       }
     }
   }
 
   addDivider();
-  addMenuItem('Rename group', ['M12 20h9', 'M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z'], async () => {
+  addMenuItem('Rename Group', ['M12 20h9', 'M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z'], async () => {
     const nextName = await openConfirmModal({
-      title: 'Rename Section',
-      inputLabel: 'Section name',
+      title: 'Rename Group',
+      inputLabel: 'Group Name',
       inputValue: section.name,
-      submitLabel: 'Rename',
+      submitLabel: 'Rename Group',
     });
     if (typeof nextName === 'string' && nextName.trim()) {
       section.name = nextName.trim();
@@ -1814,7 +2013,7 @@ function openSectionMenu(watchlist, section, sectionIndex, items, anchorEl) {
   });
 
   if (watchlist.sections.length > 1) {
-    addMenuItem('Delete group', ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6'], () => {
+    addMenuItem('Delete Group', ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6'], () => {
       deleteSection(watchlist, section);
     }, { danger: true });
   }
@@ -1828,11 +2027,17 @@ function openSectionMenu(watchlist, section, sectionIndex, items, anchorEl) {
     : rect.bottom + 6;
   el.sectionMenuPopover.style.left = `${left}px`;
   el.sectionMenuPopover.style.top = `${top}px`;
+
+  const firstItem = el.sectionMenuPopover.querySelector('[role="menuitem"]');
+  if (firstItem) firstItem.focus();
 }
 
-function closeSectionMenu() {
+function closeSectionMenu({ restoreFocus = false } = {}) {
+  const anchor = sectionMenuTarget?.anchorEl || null;
+  if (anchor) anchor.setAttribute('aria-expanded', 'false');
   el.sectionMenuPopover.classList.add('hidden');
   sectionMenuTarget = null;
+  if (restoreFocus && anchor && anchor.isConnected) anchor.focus();
 }
 
 async function deleteSection(watchlist, section) {
@@ -1841,13 +2046,13 @@ async function deleteSection(watchlist, section) {
   if (!fallbackSec) return;
 
   const msg = secItems.length > 0
-    ? `Its ${secItems.length} ${secItems.length === 1 ? 'ticker' : 'tickers'} will be moved into "${fallbackSec.name}".`
-    : `Remove empty section "${section.name}"?`;
+    ? `Moves its ${formatCount(secItems.length)} ${secItems.length === 1 ? 'ticker' : 'tickers'} into “${fallbackSec.name}”.`
+    : `Removes empty group “${section.name}”.`;
 
   const ok = await openConfirmModal({
-    title: `Delete section "${section.name}"?`,
+    title: `Delete Group “${section.name}”?`,
     message: msg,
-    submitLabel: 'Delete Section',
+    submitLabel: 'Delete Group',
     danger: true,
   });
   if (!ok) return;
@@ -1859,7 +2064,7 @@ async function deleteSection(watchlist, section) {
   save();
   renderAll();
 
-  showToast(`Deleted section "${section.name}"`, {
+  showToast(`Deleted group “${section.name}”`, {
     actionLabel: 'Undo',
     onAction: () => {
       watchlist.sections.splice(secIdx, 0, section);
@@ -1923,25 +2128,49 @@ function addTickersToTarget(raw, targetWl, targetSectionId) {
     setPreferredAddSection(targetWl.id, targetSectionId);
     selectedTickerId = added[added.length - 1].id;
     save();
-    const label = added.length === 1 ? added[0].fullSymbol : `${added.length} tickers`;
+    const label = added.length === 1 ? added[0].fullSymbol : `${formatCount(added.length)} tickers`;
     showToast(`Added ${label} to ${sec ? sec.name : targetWl.name}`, { tone: 'success' });
-    return added.length;
+    return { addedCount: added.length, duplicates, invalid };
   }
   if (duplicates.length > 0) {
     selectedTickerId = duplicates[0].id;
     renderAll();
     scrollRowIntoView(selectedTickerId);
     showToast(`${duplicates[0].fullSymbol} is already in ${targetWl.name}`);
-  } else if (invalid.length > 0) {
-    showToast(`Couldn't parse "${invalid[0]}" as a ticker symbol`, { tone: 'error' });
   }
-  return 0;
+  return { addedCount: 0, duplicates, invalid };
+}
+
+function setFieldError(errEl, inputEl, msg) {
+  if (!errEl) return;
+  if (msg) {
+    errEl.textContent = msg;
+    errEl.classList.remove('hidden');
+    if (inputEl) {
+      inputEl.setAttribute('aria-invalid', 'true');
+      if (errEl.id) inputEl.setAttribute('aria-describedby', errEl.id);
+      inputEl.focus();
+    }
+  } else {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+    if (inputEl) {
+      inputEl.removeAttribute('aria-invalid');
+      if (errEl.id && inputEl.getAttribute('aria-describedby') === errEl.id) {
+        inputEl.removeAttribute('aria-describedby');
+      }
+    }
+  }
 }
 
 function handleQuickAddSubmit(e) {
   e.preventDefault();
+  setFieldError(el.quickAddError, el.quickAddInput, '');
   const raw = el.quickAddInput.value.trim();
-  if (!raw) return;
+  if (!raw) {
+    setFieldError(el.quickAddError, el.quickAddInput, 'Enter a ticker symbol (such as NASDAQ:NVDA or AAPL) or paste a TradingView URL.');
+    return;
+  }
 
   let targetWl = getActiveWatchlist();
   let targetSectionId = el.quickAddSectionSelect.value;
@@ -1957,11 +2186,17 @@ function handleQuickAddSubmit(e) {
     targetSectionId = targetWl.sections[0].id;
   }
 
-  const addedCount = addTickersToTarget(raw, targetWl, targetSectionId);
+  const { addedCount, invalid } = addTickersToTarget(raw, targetWl, targetSectionId);
   if (addedCount > 0) {
     el.quickAddInput.value = '';
     renderAll();
     scrollRowIntoView(selectedTickerId);
+  } else if (invalid.length > 0) {
+    setFieldError(
+      el.quickAddError,
+      el.quickAddInput,
+      `Couldn’t parse “${invalid[0]}”. Enter symbols like NASDAQ:NVDA, BTCUSDT, or a TradingView URL.`
+    );
   }
 }
 
@@ -2018,6 +2253,19 @@ function moveTickerWithinWatchlist(watchlist, tickerId, targetSectionId, insertR
   renderAll();
 }
 
+function reorderTickerByKeyboard(watchlist, item, direction) {
+  const secItems = watchlist.items.filter(i => i.sectionId === item.sectionId);
+  const pos = secItems.findIndex(i => i.id === item.id);
+  const nextPos = pos + direction;
+  if (pos === -1 || nextPos < 0 || nextPos >= secItems.length) return;
+  const neighbor = secItems[nextPos];
+  moveTickerWithinWatchlist(watchlist, item.id, item.sectionId, {
+    targetTickerId: neighbor.id,
+    position: direction < 0 ? 'before' : 'after',
+  });
+  scrollRowIntoView(item.id);
+}
+
 function moveTickerToWatchlist(fromWatchlistId, tickerId, toWatchlistId) {
   const srcWl = state.watchlists.find(w => w.id === fromWatchlistId);
   const dstWl = state.watchlists.find(w => w.id === toWatchlistId);
@@ -2028,7 +2276,7 @@ function moveTickerToWatchlist(fromWatchlistId, tickerId, toWatchlistId) {
   const item = srcWl.items[idx];
 
   if (dstWl.items.some(i => i.fullSymbol === item.fullSymbol)) {
-    showToast(`${item.fullSymbol} already exists in "${dstWl.name}"`);
+    showToast(`${item.fullSymbol} already exists in “${dstWl.name}”`);
     return;
   }
 
@@ -2037,7 +2285,7 @@ function moveTickerToWatchlist(fromWatchlistId, tickerId, toWatchlistId) {
   dstWl.items.push(item);
   save();
   renderAll();
-  showToast(`Moved ${item.fullSymbol} to "${dstWl.name}"`, { tone: 'success' });
+  showToast(`Moved ${item.fullSymbol} to “${dstWl.name}”`, { tone: 'success' });
 }
 
 // ============================================================================
@@ -2045,24 +2293,38 @@ function moveTickerToWatchlist(fromWatchlistId, tickerId, toWatchlistId) {
 // ============================================================================
 
 function openFlagPopover(watchlistId, tickerId, anchorEl) {
+  closeSectionMenu();
   const found = findTicker(tickerId, watchlistId);
   if (!found) return;
 
+  if (flagPopoverTarget?.anchorEl) {
+    flagPopoverTarget.anchorEl.setAttribute('aria-expanded', 'false');
+  }
   flagPopoverTarget = { watchlistId, tickerId, anchorEl };
+  anchorEl.setAttribute('aria-expanded', 'true');
   el.flagPopover.textContent = '';
 
+  let activeBtn = null;
   for (const flag of FLAG_COLORS) {
+    const isChecked = found.item.flag === flag.id;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'flag-choice-btn';
-    if (found.item.flag === flag.id) btn.classList.add('active');
+    btn.setAttribute('role', 'menuitemradio');
+    btn.setAttribute('aria-checked', String(isChecked));
+    btn.setAttribute('aria-label', `${flag.label} flag (shortcut ${flag.key})`);
+    btn.tabIndex = -1;
+    if (isChecked) {
+      btn.classList.add('active');
+      activeBtn = btn;
+    }
     btn.title = `${flag.label} (${flag.key})`;
     btn.style.color = flag.hex;
     btn.appendChild(createFlagSvg(13));
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       setTickerFlag(watchlistId, tickerId, found.item.flag === flag.id ? null : flag.id);
-      closeFlagPopover();
+      closeFlagPopover({ restoreFocus: true });
     });
     el.flagPopover.appendChild(btn);
   }
@@ -2070,13 +2332,16 @@ function openFlagPopover(watchlistId, tickerId, anchorEl) {
   const clearBtn = document.createElement('button');
   clearBtn.type = 'button';
   clearBtn.className = 'flag-choice-btn';
-  clearBtn.title = 'Clear flag (0)';
-  clearBtn.setAttribute('aria-label', 'Clear flag');
+  clearBtn.setAttribute('role', 'menuitemradio');
+  clearBtn.setAttribute('aria-checked', String(!found.item.flag));
+  clearBtn.setAttribute('aria-label', 'Clear flag (shortcut 0)');
+  clearBtn.tabIndex = -1;
+  clearBtn.title = 'Clear Flag (0)';
   clearBtn.appendChild(createSvgIcon(['M18 6L6 18', 'M6 6l12 12'], 13));
   clearBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     setTickerFlag(watchlistId, tickerId, null);
-    closeFlagPopover();
+    closeFlagPopover({ restoreFocus: true });
   });
   el.flagPopover.appendChild(clearBtn);
 
@@ -2089,11 +2354,16 @@ function openFlagPopover(watchlistId, tickerId, anchorEl) {
     : rect.bottom + 6;
   el.flagPopover.style.left = `${left}px`;
   el.flagPopover.style.top = `${top}px`;
+
+  (activeBtn || el.flagPopover.querySelector('[role="menuitemradio"]'))?.focus();
 }
 
-function closeFlagPopover() {
+function closeFlagPopover({ restoreFocus = false } = {}) {
+  const anchor = flagPopoverTarget?.anchorEl || null;
+  if (anchor) anchor.setAttribute('aria-expanded', 'false');
   el.flagPopover.classList.add('hidden');
   flagPopoverTarget = null;
+  if (restoreFocus && anchor && anchor.isConnected) anchor.focus();
 }
 
 // ============================================================================
@@ -2103,27 +2373,30 @@ function closeFlagPopover() {
 function openImportDialog(tab = 'extractor') {
   lastParsedImport = null;
   el.importTextArea.value = '';
+  el.importTextArea.removeAttribute('aria-invalid');
   el.importFileName.textContent = '';
   el.importParsePreview.classList.add('hidden');
   el.importUpdateBaseUrlWrap.classList.add('hidden');
-  el.confirmImportBtn.disabled = true;
+  el.confirmImportBtn.textContent = 'Import Tickers';
   el.importModeSelect.value = state.hasImportedFromTV ? 'new' : 'replace';
   el.importListNameInput.value = '';
   el.extractorScriptPreview.textContent = TRADINGVIEW_EXTRACTOR_SCRIPT;
   el.extractorScriptPreview.classList.add('hidden');
-  el.toggleScriptPreviewBtn.textContent = 'Inspect script';
+  el.toggleScriptPreviewBtn.textContent = 'Inspect Script';
 
   setImportTab(tab);
   updateImportDestinationVisibility();
   el.importDialog.showModal();
 }
 
-function setImportTab(tab) {
+function setImportTab(tab, { focusTab = false } = {}) {
   activeImportTab = tab;
   document.querySelectorAll('[data-import-tab]').forEach(btn => {
     const active = btn.dataset.importTab === tab;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
+    btn.tabIndex = active ? 0 : -1;
+    if (active && focusTab) btn.focus();
   });
   document.getElementById('importTabExtractor').classList.toggle('hidden', tab !== 'extractor');
   document.getElementById('importTabPaste').classList.toggle('hidden', tab !== 'paste');
@@ -2138,11 +2411,12 @@ function updateImportDestinationVisibility() {
 
 function evaluateImportInput() {
   const raw = el.importTextArea.value.trim();
+  el.importTextArea.removeAttribute('aria-invalid');
   if (!raw) {
     lastParsedImport = null;
     el.importParsePreview.classList.add('hidden');
     el.importUpdateBaseUrlWrap.classList.add('hidden');
-    el.confirmImportBtn.disabled = true;
+    el.confirmImportBtn.textContent = 'Import Tickers';
     updateImportDestinationVisibility();
     return;
   }
@@ -2154,27 +2428,29 @@ function evaluateImportInput() {
   if (!parsed.ok) {
     el.importParsePreview.classList.add('error');
     el.importParsePreview.textContent = parsed.error;
+    el.importTextArea.setAttribute('aria-invalid', 'true');
     el.importUpdateBaseUrlWrap.classList.add('hidden');
-    el.confirmImportBtn.disabled = true;
+    el.confirmImportBtn.textContent = 'Import Tickers';
     updateImportDestinationVisibility();
     return;
   }
 
-  el.confirmImportBtn.disabled = false;
-
   if (parsed.kind === 'backup') {
-    el.importParsePreview.textContent = `Ready to restore backup: ${parsed.watchlistCount} watchlists (${parsed.totalTickers} tickers).`;
+    const wlWord = parsed.watchlistCount === 1 ? 'watchlist' : 'watchlists';
+    const tkWord = parsed.totalTickers === 1 ? 'ticker' : 'tickers';
+    el.importParsePreview.textContent = `Ready to restore backup: ${formatCount(parsed.watchlistCount)} ${wlWord} (${formatCount(parsed.totalTickers)} ${tkWord}).`;
     el.importUpdateBaseUrlWrap.classList.add('hidden');
     el.confirmImportBtn.textContent = 'Restore Backup';
     updateImportDestinationVisibility();
     return;
   }
 
-  const secWord = parsed.sections.length === 1 ? 'section' : 'sections';
+  const grpWord = parsed.sections.length === 1 ? 'group' : 'groups';
+  const tkWord = parsed.items.length === 1 ? 'ticker' : 'tickers';
   const breakdown = parsed.sections
     .map(sec => {
       const cnt = parsed.items.filter(i => i.sectionId === sec.id).length;
-      return `${sec.name} (${cnt})`;
+      return `${sec.name} (${formatCount(cnt)})`;
     })
     .join(', ');
   const hasCollapsed = Array.isArray(parsed.collapsedSections) && parsed.collapsedSections.length > 0;
@@ -2182,9 +2458,9 @@ function evaluateImportInput() {
     el.importParsePreview.classList.add('warning');
   }
   const warn = hasCollapsed
-    ? ` — Collapsed in TradingView: ${parsed.collapsedSections.join(', ')}. Expand all sections in TradingView and re-run the script to include their tickers.`
+    ? ` Collapsed in TradingView: ${parsed.collapsedSections.join(', ')}. Expand all groups in TradingView and run the script again to include their tickers.`
     : '';
-  el.importParsePreview.textContent = `Detected ${parsed.items.length} tickers across ${parsed.sections.length} ${secWord}${parsed.watchlistName ? ` from "${parsed.watchlistName}"` : ''}: ${breakdown}.${warn}`;
+  el.importParsePreview.textContent = `Detected ${formatCount(parsed.items.length)} ${tkWord} across ${formatCount(parsed.sections.length)} ${grpWord}${parsed.watchlistName ? ` from “${parsed.watchlistName}”` : ''}: ${breakdown}.${warn}`;
 
   if (parsed.watchlistName && !el.importListNameInput.value.trim()) {
     el.importListNameInput.value = parsed.watchlistName;
@@ -2197,19 +2473,36 @@ function evaluateImportInput() {
     el.importUpdateBaseUrlWrap.classList.add('hidden');
   }
 
-  el.confirmImportBtn.textContent = `Import ${parsed.items.length} Tickers`;
+  el.confirmImportBtn.textContent = `Import ${formatCount(parsed.items.length)} ${parsed.items.length === 1 ? 'Ticker' : 'Tickers'}`;
   updateImportDestinationVisibility();
 }
 
 function executeImport() {
-  if (!lastParsedImport || !lastParsedImport.ok) return;
+  const raw = el.importTextArea.value.trim();
+  if (!raw) {
+    el.importParsePreview.classList.remove('hidden', 'warning');
+    el.importParsePreview.classList.add('error');
+    el.importParsePreview.textContent = 'Paste extracted JSON, a TradingView .txt export, or ticker symbols before importing.';
+    el.importTextArea.setAttribute('aria-invalid', 'true');
+    el.importTextArea.focus();
+    return;
+  }
+  if (!lastParsedImport) {
+    evaluateImportInput();
+  }
+  if (!lastParsedImport || !lastParsedImport.ok) {
+    el.importTextArea.setAttribute('aria-invalid', 'true');
+    el.importTextArea.focus();
+    return;
+  }
 
   if (lastParsedImport.kind === 'backup') {
     state = sanitizeState(lastParsedImport.state);
     save();
     el.importDialog.close();
     renderAll();
-    showToast(`Restored ${state.watchlists.length} watchlists`, { tone: 'success' });
+    const cnt = state.watchlists.length;
+    showToast(`Restored ${formatCount(cnt)} ${cnt === 1 ? 'watchlist' : 'watchlists'}`, { tone: 'success' });
     return;
   }
 
@@ -2221,7 +2514,8 @@ function executeImport() {
   }
 
   if (mode === 'new') {
-    const newName = el.importListNameInput.value.trim() || watchlistName || `Imported (${new Date().toLocaleDateString()})`;
+    const dateLabel = new Intl.DateTimeFormat(navigator.languages || ['en-US']).format(new Date());
+    const newName = el.importListNameInput.value.trim() || watchlistName || `Imported (${dateLabel})`;
     const wl = {
       id: createId('wl'),
       name: newName,
@@ -2231,7 +2525,7 @@ function executeImport() {
     };
     state.watchlists.push(wl);
     state.activeView = wl.id;
-    showToast(`Created "${wl.name}" with ${items.length} tickers`, { tone: 'success' });
+    showToast(`Created “${wl.name}” with ${formatCount(items.length)} ${items.length === 1 ? 'ticker' : 'tickers'}`, { tone: 'success' });
   } else if (mode === 'replace') {
     const targetWl = getActiveWatchlist() || state.watchlists[0];
     if (watchlistName && targetWl.name === 'Starter Watchlist') {
@@ -2240,7 +2534,7 @@ function executeImport() {
     targetWl.sections = sections;
     targetWl.items = items;
     state.activeView = targetWl.id;
-    showToast(`Replaced "${targetWl.name}" with ${items.length} tickers`, { tone: 'success' });
+    showToast(`Replaced “${targetWl.name}” with ${formatCount(items.length)} ${items.length === 1 ? 'ticker' : 'tickers'}`, { tone: 'success' });
   } else {
     // merge
     const targetWl = getActiveWatchlist() || state.watchlists[0];
@@ -2266,7 +2560,7 @@ function executeImport() {
       addedCount++;
     }
     state.activeView = targetWl.id;
-    showToast(`Merged ${addedCount} new tickers into "${targetWl.name}"`, { tone: 'success' });
+    showToast(`Merged ${formatCount(addedCount)} new ${addedCount === 1 ? 'ticker' : 'tickers'} into “${targetWl.name}”`, { tone: 'success' });
   }
 
   state.hasImportedFromTV = true;
@@ -2285,6 +2579,7 @@ function openEditTickerDialog(watchlistId, tickerId) {
   if (!found) return;
   const { watchlist, item } = found;
 
+  setFieldError(el.editSymbolError, el.editSymbolInput, '');
   editingContext = { watchlistId: watchlist.id, tickerId: item.id, flag: item.flag };
   el.editSymbolInput.value = item.fullSymbol;
   el.editDescInput.value = item.description || '';
@@ -2327,7 +2622,9 @@ function renderEditFlagPicker() {
   const noneBtn = document.createElement('button');
   noneBtn.type = 'button';
   noneBtn.className = 'flag-filter-btn';
-  if (!editingContext.flag) noneBtn.classList.add('active');
+  const noneActive = !editingContext.flag;
+  if (noneActive) noneBtn.classList.add('active');
+  noneBtn.setAttribute('aria-pressed', String(noneActive));
   noneBtn.textContent = 'None';
   noneBtn.addEventListener('click', () => {
     editingContext.flag = null;
@@ -2336,12 +2633,15 @@ function renderEditFlagPicker() {
   el.editFlagGroup.appendChild(noneBtn);
 
   for (const f of FLAG_COLORS) {
+    const isActive = editingContext.flag === f.id;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'flag-filter-btn';
-    if (editingContext.flag === f.id) btn.classList.add('active');
+    if (isActive) btn.classList.add('active');
+    btn.setAttribute('aria-pressed', String(isActive));
     const sw = document.createElement('span');
     sw.className = 'flag-swatch';
+    sw.setAttribute('aria-hidden', 'true');
     sw.style.background = f.hex;
     btn.appendChild(sw);
     btn.appendChild(document.createTextNode(f.label));
@@ -2356,10 +2656,11 @@ function renderEditFlagPicker() {
 function handleEditTickerSubmit(e) {
   e.preventDefault();
   if (!editingContext) return;
+  setFieldError(el.editSymbolError, el.editSymbolInput, '');
 
   const norm = normalizeSymbol(el.editSymbolInput.value);
   if (!norm) {
-    showToast('Please enter a valid symbol (e.g. NASDAQ:AAPL)', { tone: 'error' });
+    setFieldError(el.editSymbolError, el.editSymbolInput, 'Enter a valid symbol such as NASDAQ:AAPL or BINANCE:BTCUSDT.');
     return;
   }
 
@@ -2392,6 +2693,7 @@ function handleEditTickerSubmit(e) {
 }
 
 function openSettingsDialog() {
+  setFieldError(el.settingsBaseUrlError, el.settingsBaseUrl, '');
   el.settingsBaseUrl.value = state.settings.chartBaseUrl;
   el.settingsInterval.value = state.settings.defaultInterval || '';
   el.settingsTabBehavior.value = state.settings.tabBehavior || 'reuse';
@@ -2399,9 +2701,9 @@ function openSettingsDialog() {
   el.settingsFinnhubKey.value = keys.finnhubKey;
   el.settingsTwelveDataKey.value = keys.twelveDataKey;
   if (cloudSync.user) {
-    el.storagePathNote.textContent = `Signed in as ${cloudSync.user.email || cloudSync.user.displayName} — watchlists sync in real time via Firebase Cloud Firestore across all your devices.`;
+    el.storagePathNote.textContent = `Signed in as ${cloudSync.user.email || cloudSync.user.displayName}. Watchlists sync in real time via Firebase Cloud Firestore across your devices.`;
   } else {
-    el.storagePathNote.textContent = 'Watchlists are saved in this browser. Click "Sign in to Cloud Sync" in the sidebar to sync across all your devices.';
+    el.storagePathNote.textContent = 'TickerVault saves watchlists in this browser. Click “Sign In to Cloud Sync” in the sidebar to sync across your devices.';
   }
   el.settingsDialog.showModal();
 }
@@ -2412,7 +2714,7 @@ function openSettingsDialog() {
 
 function scrollRowIntoView(tickerId) {
   const rowEl = document.querySelector(`.ticker-row[data-ticker-id="${CSS.escape(tickerId)}"]`);
-  if (rowEl) rowEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (rowEl) rowEl.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }
 
 function handleGlobalKeydown(e) {
@@ -2423,8 +2725,16 @@ function handleGlobalKeydown(e) {
   const inInput = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
 
   if (e.key === 'Escape') {
-    closeFlagPopover();
-    closeSectionMenu();
+    if (flagPopoverTarget) {
+      e.preventDefault();
+      closeFlagPopover({ restoreFocus: true });
+      return;
+    }
+    if (sectionMenuTarget) {
+      e.preventDefault();
+      closeSectionMenu({ restoreFocus: true });
+      return;
+    }
     if (inInput) {
       e.target.blur();
     } else if (searchQuery || activeFlagFilter) {
@@ -2487,6 +2797,15 @@ function handleGlobalKeydown(e) {
   const visible = getVisibleFlatRows();
   if (visible.length === 0) return;
 
+  if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    const selectedFound = findTicker(selectedTickerId);
+    if (selectedFound && state.activeView !== 'all' && state.settings.sortBy === 'manual') {
+      e.preventDefault();
+      reorderTickerByKeyboard(selectedFound.watchlist, selectedFound.item, e.key === 'ArrowUp' ? -1 : 1);
+    }
+    return;
+  }
+
   if (e.key === 'ArrowDown' || e.key === 'j') {
     e.preventDefault();
     const curIdx = visible.findIndex(r => r.item.id === selectedTickerId);
@@ -2536,8 +2855,14 @@ function handleGlobalKeydown(e) {
 }
 
 function closeMobileSidebar() {
-  el.sidebar.classList.remove('open');
-  el.sidebarBackdrop.classList.add('hidden');
+  if (el.sidebar.classList.contains('open')) {
+    setMobileSidebarOpen(false);
+  } else {
+    el.sidebarBackdrop.classList.add('hidden');
+    if (window.innerWidth <= 780) {
+      el.toggleSidebarBtn.setAttribute('aria-expanded', 'false');
+    }
+  }
 }
 
 // ============================================================================
@@ -2555,16 +2880,25 @@ function wireEvents() {
     });
   });
 
-  // Confirm modal resolution
+  // Confirm modal resolution with inline validation
   el.confirmForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const isInput = !el.confirmInputGroup.classList.contains('hidden');
+    if (isInput && !el.confirmInput.value.trim()) {
+      setFieldError(el.confirmInputError, el.confirmInput, 'Enter a name to continue.');
+      return;
+    }
+    setFieldError(el.confirmInputError, el.confirmInput, '');
     const result = isInput ? el.confirmInput.value : true;
     const resolve = confirmResolver;
     confirmResolver = null;
     el.confirmDialog.close();
     if (resolve) resolve(result);
   });
+  el.confirmInput.addEventListener('input', () => setFieldError(el.confirmInputError, el.confirmInput, ''));
+  el.quickAddInput.addEventListener('input', () => setFieldError(el.quickAddError, el.quickAddInput, ''));
+  el.editSymbolInput.addEventListener('input', () => setFieldError(el.editSymbolError, el.editSymbolInput, ''));
+  el.settingsBaseUrl.addEventListener('input', () => setFieldError(el.settingsBaseUrlError, el.settingsBaseUrl, ''));
   el.confirmDialog.addEventListener('close', () => {
     if (confirmResolver) {
       const resolve = confirmResolver;
@@ -2611,7 +2945,7 @@ function wireEvents() {
     const txt = exportWatchlistToTradingViewTxt(wl);
     const safeName = wl.name.replace(/[^a-z0-9_-]+/gi, '_').toLowerCase() || 'watchlist';
     downloadTextFile(`${safeName}_tradingview.txt`, txt);
-    showToast(`Exported "${wl.name}" as TradingView .txt`, { tone: 'success' });
+    showToast(`Exported “${wl.name}” as TradingView .txt`, { tone: 'success' });
   });
 
   el.searchInput.addEventListener('input', () => {
@@ -2622,6 +2956,7 @@ function wireEvents() {
     } else {
       renderTickerList();
     }
+    syncStateToUrl();
   });
 
   el.modeDirectBtn.addEventListener('click', () => {
@@ -2678,6 +3013,7 @@ function wireEvents() {
     state.settings.sortBy = el.sortSelect.value;
     save();
     renderTickerList();
+    syncStateToUrl();
   });
 
   // Split Preview Pane controls
@@ -2703,22 +3039,80 @@ function wireEvents() {
   // Adjustable Split Chart Resizer (pointer drag + double-click reset + keyboard arrows)
   wireSplitResizer();
 
-  // Import Dialog interactions
-  document.querySelectorAll('[data-import-tab]').forEach(btn => {
+  // Import Dialog interactions & roving-tabindex keyboard nav
+  const importTabs = [...document.querySelectorAll('[data-import-tab]')];
+  importTabs.forEach((btn, idx) => {
     btn.addEventListener('click', () => setImportTab(btn.dataset.importTab));
+    btn.addEventListener('keydown', (e) => {
+      let nextIdx = null;
+      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % importTabs.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + importTabs.length) % importTabs.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = importTabs.length - 1;
+      if (nextIdx !== null) {
+        e.preventDefault();
+        setImportTab(importTabs[nextIdx].dataset.importTab, { focusTab: true });
+      }
+    });
   });
+
+  // Popover menu keyboard navigation (Arrow keys, Home, End, Escape, Tab)
+  el.sectionMenuPopover.addEventListener('keydown', (e) => {
+    const items = [...el.sectionMenuPopover.querySelectorAll('[role="menuitem"]')];
+    if (items.length === 0) return;
+    const idx = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(idx + 1) % items.length].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1].focus();
+    } else if (e.key === 'Escape' || e.key === 'Tab') {
+      e.preventDefault();
+      closeSectionMenu({ restoreFocus: true });
+    }
+  });
+
+  el.flagPopover.addEventListener('keydown', (e) => {
+    const items = [...el.flagPopover.querySelectorAll('[role="menuitemradio"]')];
+    if (items.length === 0) return;
+    const idx = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(idx + 1) % items.length].focus();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1].focus();
+    } else if (e.key === 'Escape' || e.key === 'Tab') {
+      e.preventDefault();
+      closeFlagPopover({ restoreFocus: true });
+    }
+  });
+
   el.copyExtractorBtn.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(TRADINGVIEW_EXTRACTOR_SCRIPT);
-      showToast('Extractor script copied! Paste it into TradingView DevTools Console (F12).', { tone: 'success' });
+      showToast('Extractor script copied. Paste it into TradingView DevTools Console (F12).', { tone: 'success' });
     } catch {
       el.extractorScriptPreview.classList.remove('hidden');
-      showToast('Clipboard blocked — copy the script shown below.', { tone: 'error' });
+      showToast('Clipboard access is blocked. Copy the script shown below.', { tone: 'error' });
     }
   });
   el.toggleScriptPreviewBtn.addEventListener('click', () => {
     const hidden = el.extractorScriptPreview.classList.toggle('hidden');
-    el.toggleScriptPreviewBtn.textContent = hidden ? 'Inspect script' : 'Hide script';
+    el.toggleScriptPreviewBtn.textContent = hidden ? 'Inspect Script' : 'Hide Script';
   });
   el.pasteClipboardBtn.addEventListener('click', async () => {
     try {
@@ -2726,7 +3120,7 @@ function wireEvents() {
       el.importTextArea.value = text;
       evaluateImportInput();
     } catch {
-      showToast('Press Ctrl+V inside the text area to paste.', { tone: 'default' });
+      showToast('Press Ctrl\u00A0+\u00A0V inside the text area to paste.', { tone: 'default' });
       el.importTextArea.focus();
     }
   });
@@ -2764,7 +3158,16 @@ function wireEvents() {
   // Settings Dialog
   el.settingsForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    state.settings.chartBaseUrl = normalizeChartBaseUrl(el.settingsBaseUrl.value);
+    setFieldError(el.settingsBaseUrlError, el.settingsBaseUrl, '');
+    const rawUrl = el.settingsBaseUrl.value.trim();
+    try {
+      const parsedUrl = new URL(rawUrl);
+      if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') throw new Error('bad protocol');
+    } catch {
+      setFieldError(el.settingsBaseUrlError, el.settingsBaseUrl, 'Enter a valid https:// URL, such as https://www.tradingview.com/chart/.');
+      return;
+    }
+    state.settings.chartBaseUrl = normalizeChartBaseUrl(rawUrl);
     state.settings.defaultInterval = el.settingsInterval.value;
     state.settings.tabBehavior = el.settingsTabBehavior.value;
     saveQuoteApiKeys({
@@ -2804,6 +3207,14 @@ function wireEvents() {
   window.addEventListener('resize', () => {
     closeFlagPopover();
     closeSectionMenu();
+    applySidebarState();
+    syncResizerAria();
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (cloudSync.hasPendingWrite) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
   });
   document.addEventListener('keydown', handleGlobalKeydown);
 }
@@ -2823,27 +3234,57 @@ function applySavedSplitDimensions() {
   }
 }
 
+function syncResizerAria(knownRect = null, knownValue = null) {
+  const resizer = el.splitResizer;
+  if (!resizer || resizer.classList.contains('hidden')) return;
+  const isStacked = window.innerWidth <= 960;
+  resizer.setAttribute('aria-orientation', isStacked ? 'horizontal' : 'vertical');
+
+  const rect = knownRect || el.contentSplit.getBoundingClientRect();
+  if (isStacked) {
+    const minH = 160;
+    const maxH = Math.max(minH, Math.floor(rect.height - 220));
+    const cur = knownValue !== null
+      ? knownValue
+      : Math.round(el.contentSplit.querySelector('.list-pane')?.getBoundingClientRect().height || minH);
+    resizer.setAttribute('aria-valuemin', String(minH));
+    resizer.setAttribute('aria-valuemax', String(maxH));
+    resizer.setAttribute('aria-valuenow', String(Math.max(minH, Math.min(maxH, cur))));
+  } else {
+    const minW = 250;
+    const maxW = Math.max(minW, Math.floor(rect.width - 320));
+    const cur = knownValue !== null
+      ? knownValue
+      : Math.round(el.contentSplit.querySelector('.list-pane')?.getBoundingClientRect().width || 400);
+    resizer.setAttribute('aria-valuemin', String(minW));
+    resizer.setAttribute('aria-valuemax', String(maxW));
+    resizer.setAttribute('aria-valuenow', String(Math.max(minW, Math.min(maxW, cur))));
+  }
+}
+
 function wireSplitResizer() {
   const resizer = el.splitResizer;
   if (!resizer) return;
 
   const isVerticalStack = () => window.innerWidth <= 960;
 
-  const setWidth = (px) => {
-    const rect = el.contentSplit.getBoundingClientRect();
+  const setWidth = (px, rect = null) => {
+    const box = rect || el.contentSplit.getBoundingClientRect();
     const minW = 250;
-    const maxW = Math.max(minW, Math.floor(rect.width - 320));
+    const maxW = Math.max(minW, Math.floor(box.width - 320));
     const clamped = Math.round(Math.max(minW, Math.min(maxW, px)));
     el.contentSplit.style.setProperty('--split-list-width', `${clamped}px`);
+    syncResizerAria(box, clamped);
     try { localStorage.setItem(SPLIT_WIDTH_KEY, String(clamped)); } catch {}
   };
 
-  const setHeight = (px) => {
-    const rect = el.contentSplit.getBoundingClientRect();
+  const setHeight = (px, rect = null) => {
+    const box = rect || el.contentSplit.getBoundingClientRect();
     const minH = 160;
-    const maxH = Math.max(minH, Math.floor(rect.height - 220));
+    const maxH = Math.max(minH, Math.floor(box.height - 220));
     const clamped = Math.round(Math.max(minH, Math.min(maxH, px)));
     el.contentSplit.style.setProperty('--split-list-height', `${clamped}px`);
+    syncResizerAria(box, clamped);
     try { localStorage.setItem(SPLIT_HEIGHT_KEY, String(clamped)); } catch {}
   };
 
@@ -2862,9 +3303,9 @@ function wireSplitResizer() {
     if (!dragging) return;
     const rect = el.contentSplit.getBoundingClientRect();
     if (isVerticalStack()) {
-      setHeight(e.clientY - rect.top);
+      setHeight(e.clientY - rect.top, rect);
     } else {
-      setWidth(e.clientX - rect.left);
+      setWidth(e.clientX - rect.left, rect);
     }
   });
 
@@ -2886,6 +3327,7 @@ function wireSplitResizer() {
       localStorage.removeItem(SPLIT_WIDTH_KEY);
       localStorage.removeItem(SPLIT_HEIGHT_KEY);
     } catch {}
+    requestAnimationFrame(() => syncResizerAria());
   });
 
   resizer.addEventListener('keydown', (e) => {
@@ -2912,6 +3354,7 @@ async function init() {
   applySavedSplitDimensions();
   wireEvents();
   state = await persistence.load();
+  applyInitialUrlParams();
   renderAll();
   await cloudSync.init(() => state);
 

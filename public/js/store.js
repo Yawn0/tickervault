@@ -5,13 +5,13 @@
 export const STORAGE_KEY = 'tickervault_state_v1';
 
 export const FLAG_COLORS = [
-  { id: 'red', label: 'Red', hex: '#f23645', key: '1' },
-  { id: 'blue', label: 'Blue', hex: '#2962ff', key: '2' },
-  { id: 'green', label: 'Green', hex: '#089981', key: '3' },
-  { id: 'orange', label: 'Orange', hex: '#ff9800', key: '4' },
-  { id: 'purple', label: 'Purple', hex: '#ab47bc', key: '5' },
-  { id: 'cyan', label: 'Cyan', hex: '#00bcd4', key: '6' },
-  { id: 'pink', label: 'Pink', hex: '#f06292', key: '7' },
+  { id: 'red', label: 'Red', hex: '#e5484d', key: '1' },
+  { id: 'blue', label: 'Blue', hex: '#3291ff', key: '2' },
+  { id: 'green', label: 'Green', hex: '#46a758', key: '3' },
+  { id: 'orange', label: 'Orange', hex: '#f5a623', key: '4' },
+  { id: 'purple', label: 'Purple', hex: '#bf7af0', key: '5' },
+  { id: 'cyan', label: 'Cyan', hex: '#0ac5b3', key: '6' },
+  { id: 'pink', label: 'Pink', hex: '#f759ab', key: '7' },
 ];
 
 export const DEFAULT_SETTINGS = {
