@@ -4,7 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" id="themeColorMeta" />
+  <meta name="description" content="Fast, cloud-synced watchlists for unlimited TradingView tickers across desktop and mobile." />
+  <meta name="application-name" content="TickerVault" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="TickerVault" />
   <title>TickerVault: Unlimited TradingView Watchlists</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
@@ -12,7 +19,9 @@
   <link rel="preconnect" href="https://api.binance.com" crossorigin />
   <link rel="preconnect" href="https://biquote.io" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000000' stroke='%23333333'/%3E%3Cpath d='M6 21l6-7 5 4 9-10' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='26' cy='8' r='2.5' fill='%230070f3'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -109,6 +118,9 @@
           <span class="sync-label">Local browser only</span>
         </div>
         <div class="sidebar-footer-actions">
+          <button type="button" class="icon-btn hidden" id="installAppBtn" title="Install App" aria-label="Install TickerVault app">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/><polyline points="9 10 12 13 15 10"/><line x1="12" y1="6" x2="12" y2="13"/></svg>
+          </button>
           <button type="button" class="icon-btn" id="themeToggleBtn" title="Toggle Theme" aria-label="Toggle dark or light theme">
             <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
             <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -541,6 +553,18 @@
 
         <div class="divider"></div>
 
+        <div class="install-panel">
+          <div>
+            <strong>Install App</strong>
+            <p class="muted-note" id="installSettingsStatus">Install <span translate="no">TickerVault</span> on your phone or computer for full-screen launch and offline watchlist access.</p>
+          </div>
+          <div class="install-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="settingsInstallBtn">Install App…</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
         <div class="backup-panel">
           <div>
             <strong>Data &amp; Backups</strong>
@@ -612,6 +636,20 @@
         <button type="submit" class="btn btn-primary" id="confirmSubmitBtn">Confirm</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- MODAL 6: Install App Guide -->
+  <dialog class="modal modal-sm" id="installGuideDialog" aria-labelledby="installGuideTitle">
+    <div class="modal-header">
+      <h2 id="installGuideTitle">Install <span translate="no">TickerVault</span></h2>
+      <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="installGuideBody"></div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary btn-sm" data-close-dialog>Done</button>
+    </div>
   </dialog>
 
   <script type="module" src="js/app.js"></script>

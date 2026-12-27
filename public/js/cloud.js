@@ -40,6 +40,9 @@ async function loadFirebaseConfig() {
       if (contentType.includes('application/json')) {
         const cfg = await res.json();
         if (cfg && cfg.apiKey && cfg.projectId) {
+          if (location.hostname === `${cfg.projectId}.web.app`) {
+            cfg.authDomain = location.hostname;
+          }
           return cfg;
         }
       }
@@ -166,7 +169,17 @@ export class CloudSync {
       this.available = true;
 
       // Complete redirect login if returning from mobile/popup-blocked redirect
-      getRedirectResult(this.auth).catch(() => {});
+      getRedirectResult(this.auth).catch((err) => {
+        if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
+          return;
+        }
+        console.warn('[TickerVault] Redirect sign-in failed:', err);
+        if (err?.code === 'auth/unauthorized-domain') {
+          this.onToast?.(`Domain “${location.hostname}” isn’t authorized. Add it to Firebase Auth authorized domains.`, { tone: 'error' });
+        } else if (err?.code) {
+          this.onToast?.(`Google Sign-In failed: ${err?.message || 'Unknown error'}. Check your connection and try again.`, { tone: 'error' });
+        }
+      });
 
       onAuthStateChanged(this.auth, async (user) => {
         const prevUid = this.user?.uid || null;

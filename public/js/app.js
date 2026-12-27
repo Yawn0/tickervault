@@ -55,6 +55,7 @@ let confirmResolver = null;
 let quotesTableMode = false;
 let sidebarCollapsed = false;
 let quoteRefreshIntervalId = null;
+let deferredInstallPrompt = null;
 
 // DOM cache
 const el = {
@@ -80,9 +81,14 @@ const el = {
   flagFilterGrid: document.getElementById('flagFilterGrid'),
   clearFlagFilterBtn: document.getElementById('clearFlagFilterBtn'),
   syncStatus: document.getElementById('syncStatus'),
+  installAppBtn: document.getElementById('installAppBtn'),
   themeToggleBtn: document.getElementById('themeToggleBtn'),
   shortcutsBtn: document.getElementById('shortcutsBtn'),
   settingsBtn: document.getElementById('settingsBtn'),
+  installSettingsStatus: document.getElementById('installSettingsStatus'),
+  settingsInstallBtn: document.getElementById('settingsInstallBtn'),
+  installGuideDialog: document.getElementById('installGuideDialog'),
+  installGuideBody: document.getElementById('installGuideBody'),
 
   activeListTitle: document.getElementById('activeListTitle'),
   activeListMeta: document.getElementById('activeListMeta'),
@@ -407,10 +413,11 @@ function downloadTextFile(filename, content, mimeType = 'text/plain;charset=utf-
 function launchTradingView(item, watchlistId = null) {
   if (!item) return;
   const url = buildTradingViewUrl(item.fullSymbol, state.settings);
-  const target = state.settings.tabBehavior === 'reuse' ? 'tv_tracker_chart' : '_blank';
-  const features = state.settings.tabBehavior === 'reuse' ? '' : 'noopener,noreferrer';
+  const useNewTab = isStandalonePwa() || state.settings.tabBehavior !== 'reuse';
+  const target = useNewTab ? '_blank' : 'tv_tracker_chart';
+  const features = useNewTab ? 'noopener,noreferrer' : '';
   const win = window.open(url, target, features);
-  if (win && state.settings.tabBehavior === 'reuse') {
+  if (win && !useNewTab) {
     try { win.focus(); } catch { /* cross-origin focus optional */ }
   }
   markTickerOpened(item.id, watchlistId);
@@ -2692,6 +2699,165 @@ function handleEditTickerSubmit(e) {
   showToast(`Updated ${item.fullSymbol}`, { tone: 'success' });
 }
 
+// ============================================================================
+// PWA Install & Service Worker
+// ============================================================================
+
+function isStandalonePwa() {
+  return Boolean(
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function isIosBrowser() {
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function isIosSafari() {
+  const ua = navigator.userAgent || '';
+  return isIosBrowser() && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+}
+
+function updateInstallUi() {
+  if (!el.installAppBtn || !el.installSettingsStatus || !el.settingsInstallBtn) return;
+
+  if (isStandalonePwa()) {
+    el.installAppBtn.classList.add('hidden');
+    el.installSettingsStatus.textContent = 'Installed — TickerVault is running as a standalone app on this device.';
+    el.settingsInstallBtn.classList.add('hidden');
+    return;
+  }
+
+  el.settingsInstallBtn.classList.remove('hidden');
+
+  if (deferredInstallPrompt) {
+    el.installAppBtn.classList.remove('hidden');
+    el.installAppBtn.title = 'Install TickerVault App';
+    el.installAppBtn.setAttribute('aria-label', 'Install TickerVault app');
+    el.installSettingsStatus.textContent = 'Install TickerVault on your phone or computer for full-screen launch and offline watchlist access.';
+    el.settingsInstallBtn.textContent = 'Install TickerVault';
+    return;
+  }
+
+  if (isIosBrowser()) {
+    el.installAppBtn.classList.remove('hidden');
+    el.installAppBtn.title = 'Add to Home Screen';
+    el.installAppBtn.setAttribute('aria-label', 'Add TickerVault to Home Screen');
+    el.installSettingsStatus.textContent = 'Install TickerVault on your Home Screen in Safari for full-screen launch and quick access.';
+    el.settingsInstallBtn.textContent = 'How to Install on iPhone / iPad';
+    return;
+  }
+
+  el.installAppBtn.classList.add('hidden');
+  el.installSettingsStatus.textContent = 'Install TickerVault from your browser menu (Install app or Add to Home Screen) for full-screen launch.';
+  el.settingsInstallBtn.textContent = 'Install Instructions';
+}
+
+function makeInstallStep(parts) {
+  const li = document.createElement('li');
+  const span = document.createElement('span');
+  parts.forEach((part) => {
+    if (typeof part === 'string') {
+      span.appendChild(document.createTextNode(part));
+    } else if (part && part.bold) {
+      const strong = document.createElement('strong');
+      strong.textContent = part.bold;
+      span.appendChild(strong);
+    } else if (part && part.code) {
+      const code = document.createElement('code');
+      code.textContent = part.code;
+      span.appendChild(code);
+    }
+  });
+  li.appendChild(span);
+  return li;
+}
+
+function openInstallGuideDialog() {
+  if (!el.installGuideDialog || !el.installGuideBody) return;
+  if (el.settingsDialog?.open) {
+    el.settingsDialog.close();
+  }
+  el.installGuideBody.textContent = '';
+
+  const lead = document.createElement('p');
+  lead.className = 'install-guide-lead';
+
+  const steps = document.createElement('ol');
+  steps.className = 'install-steps';
+
+  const note = document.createElement('p');
+  note.className = 'install-guide-note';
+
+  if (isIosSafari()) {
+    lead.textContent = 'Add TickerVault to your iPhone or iPad Home Screen from Safari:';
+    steps.append(
+      makeInstallStep(['Tap the ', { bold: 'Share' }, ' button in the Safari toolbar.']),
+      makeInstallStep(['Scroll down and tap ', { bold: 'Add to Home Screen' }, '.']),
+      makeInstallStep(['Tap ', { bold: 'Add' }, ' in the top-right corner to launch it like a native app.'])
+    );
+    note.textContent = 'Your Google Sign-In and watchlists sync normally in the installed app.';
+  } else if (isIosBrowser()) {
+    lead.textContent = 'On iPhone and iPad, Home Screen installation works best through Safari:';
+    steps.append(
+      makeInstallStep(['Open ', { code: location.host || 'tickervault-yawn0.web.app' }, ' in ', { bold: 'Safari' }, '.']),
+      makeInstallStep(['Tap ', { bold: 'Share' }, ' → ', { bold: 'Add to Home Screen' }, '.']),
+      makeInstallStep(['Tap ', { bold: 'Add' }, ' to place TickerVault on your Home Screen.'])
+    );
+    note.textContent = 'Once added, TickerVault opens full screen without Safari toolbars.';
+  } else {
+    lead.textContent = 'Install TickerVault directly from your browser menu:';
+    steps.append(
+      makeInstallStep(['Open your browser menu (', { bold: '⋮' }, ' in Chrome/Android or ', { bold: '⋯' }, ' in Edge).']),
+      makeInstallStep(['Choose ', { bold: 'Install app' }, ' or ', { bold: 'Add to Home screen' }, '.']),
+      makeInstallStep(['Confirm ', { bold: 'Install' }, ' to add the TickerVault icon to your device.'])
+    );
+    note.textContent = 'Long-press the installed icon on Android for quick shortcuts to All Tickers and Live Quotes.';
+  }
+
+  el.installGuideBody.append(lead, steps, note);
+  el.installGuideDialog.showModal();
+}
+
+async function triggerInstallFlow() {
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    updateInstallUi();
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice?.outcome === 'accepted') {
+        showToast('TickerVault installed on your device', { tone: 'success' });
+      }
+    } catch {
+      openInstallGuideDialog();
+    }
+    return;
+  }
+  openInstallGuideDialog();
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (location.protocol !== 'https:' && !isLocal) return;
+
+  const register = () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
+      console.warn('[TickerVault] Service worker registration failed:', err);
+    });
+  };
+
+  if (document.readyState === 'complete') {
+    register();
+  } else {
+    window.addEventListener('load', register, { once: true });
+  }
+}
+
 function openSettingsDialog() {
   setFieldError(el.settingsBaseUrlError, el.settingsBaseUrl, '');
   el.settingsBaseUrl.value = state.settings.chartBaseUrl;
@@ -2705,6 +2871,7 @@ function openSettingsDialog() {
   } else {
     el.storagePathNote.textContent = 'TickerVault saves watchlists in this browser. Click “Sign In to Cloud Sync” in the sidebar to sync across your devices.';
   }
+  updateInstallUi();
   el.settingsDialog.showModal();
 }
 
@@ -2925,7 +3092,25 @@ function wireEvents() {
     renderAll();
   });
 
-  // Theme / Shortcuts / Settings
+  // Theme / Shortcuts / Settings / Install
+  el.installAppBtn?.addEventListener('click', triggerInstallFlow);
+  el.settingsInstallBtn?.addEventListener('click', () => {
+    if (!deferredInstallPrompt && el.settingsDialog.open) {
+      el.settingsDialog.close();
+    }
+    triggerInstallFlow();
+  });
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    updateInstallUi();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    updateInstallUi();
+    showToast('TickerVault installed on your device', { tone: 'success' });
+  });
+  window.matchMedia?.('(display-mode: standalone)')?.addEventListener?.('change', updateInstallUi);
   el.themeToggleBtn.addEventListener('click', () => {
     state.settings.theme = state.settings.theme === 'light' ? 'dark' : 'light';
     save();
@@ -3356,6 +3541,8 @@ async function init() {
   state = await persistence.load();
   applyInitialUrlParams();
   renderAll();
+  updateInstallUi();
+  registerServiceWorker();
   await cloudSync.init(() => state);
 
   // Auto-refresh live quotes every 60 seconds while the tab is visible

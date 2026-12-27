@@ -408,6 +408,12 @@ body.is-dragging {
   white-space: nowrap;
 }
 
+@media (max-width: 460px) {
+  .settings-version-tag {
+    display: none;
+  }
+}
+
 .brand-sub {
   font-size: 11px;
   color: var(--text-muted);
@@ -2316,6 +2322,14 @@ dialog.modal[open] {
   flex-direction: column;
 }
 
+dialog.modal > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 dialog.modal::backdrop {
   background: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(4px);
@@ -2328,6 +2342,7 @@ dialog.modal::backdrop {
   gap: 12px;
   padding: 16px 20px 12px;
   border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
 .modal-header > div {
@@ -2386,6 +2401,8 @@ dialog.modal::backdrop {
 
 .modal-body {
   padding: 16px 20px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
@@ -2401,6 +2418,7 @@ dialog.modal::backdrop {
   padding: 12px 20px;
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-sidebar);
+  flex-shrink: 0;
 }
 
 .form-group {
@@ -2814,6 +2832,116 @@ dialog.modal::backdrop {
     flex-wrap: wrap;
     padding: 8px 12px;
   }
+}
+
+/* ==========================================================================
+   PWA Install Panel & Guide
+   ========================================================================== */
+
+.btn,
+.icon-btn,
+.seg-btn,
+.nav-item,
+.ticker-row {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+}
+
+.install-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.install-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.install-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.install-guide-lead {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.install-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  counter-reset: install-step;
+}
+
+.install-steps li {
+  counter-increment: install-step;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.install-steps li::before {
+  content: counter(install-step);
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface-active);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 1px;
+}
+
+.install-steps li span {
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.install-steps li strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.install-guide-note {
+  margin: 12px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 @media (prefers-reduced-motion: reduce) {

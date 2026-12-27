@@ -31,6 +31,7 @@ You can also import TradingView `.txt` exports (`###Section,NASDAQ:AAPL,BINANCE:
 - **3 view modes + closable sidebar (`[`)** — **Direct Launch** (1-click open on TradingView), **Split Chart** (`P`, live TradingView chart + notes), and **Live Quotes** (official TradingView Market Quotes table with live Price, Chg, Chg%, Open, High, Low across 100% of global exchanges including Milan & Euronext).
 - **Direct TradingView launch** — click any ticker (or press `Enter`) to open `https://www.tradingview.com/chart/?symbol=EXCHANGE%3ASYMBOL` (supports custom saved chart layout URLs, optional default timeframe, and reusing a single TradingView tab vs. opening new tabs).
 - **TradingView-compatible organization** — 7 color flags (`1`–`7`, `0` to clear), collapsible sections, drag-and-drop reordering across sections and watchlists, notes, tags, instant search (`/`), and TradingView `.txt` / JSON backup export.
+- **Installable mobile & desktop PWA** — add TickerVault to your home screen on Android (Chrome **Install app**) or iPhone/iPad (Safari **Share → Add to Home Screen**) for full-screen standalone launch, app shortcuts (**All Tickers**, **Live Quotes**), and offline app-shell caching.
 
 ## Deployment (Firebase Hosting)
 
