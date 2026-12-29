@@ -26,6 +26,7 @@ import {
   loadQuoteApiKeys,
   saveQuoteApiKeys,
 } from './quotes.js';
+import { TV_SEARCH_CATEGORIES, TradingViewSearchClient } from './tv-search.js';
 
 const SIDEBAR_COLLAPSED_KEY = 'tickervault_sidebar_collapsed_v1';
 const SPLIT_WIDTH_KEY = 'tickervault_split_width_v1';
@@ -56,6 +57,22 @@ let quotesTableMode = false;
 let sidebarCollapsed = false;
 let quoteRefreshIntervalId = null;
 let deferredInstallPrompt = null;
+const tvSearchClient = new TradingViewSearchClient();
+const tvSearchState = {
+  query: '',
+  searchType: '',
+  loading: false,
+  loadingMore: false,
+  error: null,
+  items: [],
+  remaining: 0,
+  visibleLimit: 15,
+  nextStart: 0,
+  requestSeq: 0,
+};
+let tvSearchDebounceId = null;
+let previewExternalItem = null;
+let quotesTvCollapsed = false;
 
 // DOM cache
 const el = {
@@ -96,10 +113,13 @@ const el = {
   renameListBtn: document.getElementById('renameListBtn'),
   exportTxtBtn: document.getElementById('exportTxtBtn'),
   searchInput: document.getElementById('searchInput'),
+  searchClearBtn: document.getElementById('searchClearBtn'),
+  searchKbdHint: document.getElementById('searchKbdHint'),
   modeDirectBtn: document.getElementById('modeDirectBtn'),
   modePreviewBtn: document.getElementById('modePreviewBtn'),
   modeQuotesBtn: document.getElementById('modeQuotesBtn'),
   quotesTablePane: document.getElementById('quotesTablePane'),
+  quotesTvSearchHost: document.getElementById('quotesTvSearchHost'),
   quotesTableMount: document.getElementById('quotesTableMount'),
   backToListBtn: document.getElementById('backToListBtn'),
   refreshQuotesBtn: document.getElementById('refreshQuotesBtn'),
@@ -121,6 +141,8 @@ const el = {
   sortSelect: document.getElementById('sortSelect'),
   tickerListScroll: document.getElementById('tickerListScroll'),
   tickerListContainer: document.getElementById('tickerListContainer'),
+  tvSearchResultsHost: document.getElementById('tvSearchResultsHost'),
+  tvSearchLiveStatus: document.getElementById('tvSearchLiveStatus'),
 
   previewPane: document.getElementById('previewPane'),
   splitResizer: document.getElementById('splitResizer'),
@@ -128,6 +150,7 @@ const el = {
   previewSymbol: document.getElementById('previewSymbol'),
   previewExchange: document.getElementById('previewExchange'),
   previewDesc: document.getElementById('previewDesc'),
+  previewAddBtn: document.getElementById('previewAddBtn'),
   previewLaunchLink: document.getElementById('previewLaunchLink'),
   previewEditBtn: document.getElementById('previewEditBtn'),
   closePreviewBtn: document.getElementById('closePreviewBtn'),
@@ -597,8 +620,14 @@ function syncStateToUrl() {
     else params.delete('sort');
 
     const selectedFound = findTicker(selectedTickerId);
-    if (selectedFound && !quotesTableMode && state.settings.mode === 'preview') {
-      params.set('symbol', selectedFound.item.fullSymbol);
+    if (!quotesTableMode && state.settings.mode === 'preview') {
+      if (selectedFound) {
+        params.set('symbol', selectedFound.item.fullSymbol);
+      } else if (previewExternalItem) {
+        params.set('symbol', previewExternalItem.fullSymbol);
+      } else {
+        params.delete('symbol');
+      }
     } else {
       params.delete('symbol');
     }
@@ -704,6 +733,7 @@ function renderQuotesTableView() {
 function renderAll() {
   applyTheme();
   applySidebarState();
+  syncSearchInputChrome();
   renderSidebar();
   renderTopbar();
   renderQuickAddControls();
@@ -716,6 +746,7 @@ function renderAll() {
     renderPreviewPane();
     triggerQuotesRefresh(false);
   }
+  renderTvSearchResults();
   syncStateToUrl();
 }
 
@@ -978,12 +1009,33 @@ function renderSubbar() {
     x.setAttribute('aria-label', 'Clear search');
     x.textContent = '×';
     x.addEventListener('click', () => {
-      searchQuery = '';
-      el.searchInput.value = '';
-      renderAll();
+      clearSearch();
     });
     chip.appendChild(x);
     el.activeFiltersChips.appendChild(chip);
+
+    if (!quotesTableMode) {
+      const jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'filter-chip tv-jump-chip';
+      if (tvSearchState.loading && tvSearchState.items.length === 0) {
+        jumpBtn.textContent = 'TradingView: Searching…';
+      } else if (tvSearchState.error) {
+        jumpBtn.textContent = 'TradingView: Retry ↓';
+      } else {
+        const countStr = tvSearchState.remaining > 0
+          ? `${formatCount(tvSearchState.items.length)}+`
+          : formatCount(tvSearchState.items.length);
+        jumpBtn.textContent = `TradingView (${countStr}) ↓`;
+      }
+      jumpBtn.addEventListener('click', () => {
+        const sec = document.getElementById('tvSearchSection');
+        if (sec) {
+          sec.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+        }
+      });
+      el.activeFiltersChips.appendChild(jumpBtn);
+    }
   }
 
   if (!hasFilters) {
@@ -996,6 +1048,33 @@ function renderSubbar() {
     hint.textContent = `${modeMsg} · ${tabMsg}`;
     el.activeFiltersChips.appendChild(hint);
   }
+}
+
+function renderLocalNoMatchesBar() {
+  const scopeLabel = state.activeView === 'all'
+    ? 'All Tickers'
+    : (getActiveWatchlist()?.name || 'this watchlist');
+
+  const bar = document.createElement('div');
+  bar.className = 'local-no-matches-bar';
+
+  const msg = document.createElement('span');
+  msg.textContent = activeFlagFilter
+    ? `No matching tickers in “${scopeLabel}” with the active flag filter.`
+    : `No matches in “${scopeLabel}” for “${searchQuery}”.`;
+  bar.appendChild(msg);
+
+  const clearBtn = document.createElement('button');
+  clearBtn.type = 'button';
+  clearBtn.className = 'text-link';
+  clearBtn.textContent = activeFlagFilter ? 'Clear filters' : 'Clear filter';
+  clearBtn.addEventListener('click', () => {
+    activeFlagFilter = null;
+    clearSearch();
+  });
+  bar.appendChild(clearBtn);
+
+  el.tickerListContainer.appendChild(bar);
 }
 
 function renderTickerList() {
@@ -1018,7 +1097,11 @@ function renderTickerList() {
 
     el.tickerListContainer.textContent = '';
     if (!anyRendered) {
-      renderEmptyState(Boolean(searchQuery || activeFlagFilter));
+      if (searchQuery) {
+        renderLocalNoMatchesBar();
+      } else {
+        renderEmptyState(Boolean(activeFlagFilter));
+      }
     } else {
       el.tickerListContainer.appendChild(frag);
     }
@@ -1052,7 +1135,11 @@ function renderTickerList() {
 
   el.tickerListContainer.textContent = '';
   if (isFiltering && visibleMatches === 0) {
-    renderEmptyState(true);
+    if (searchQuery) {
+      renderLocalNoMatchesBar();
+    } else {
+      renderEmptyState(true);
+    }
   } else if (!isFiltering && wl.items.length === 0 && wl.sections.length === 0) {
     renderEmptyState(false);
   } else {
@@ -1678,8 +1765,9 @@ function createTickerRow(watchlist, item, isAllView) {
 }
 
 function selectTicker(tickerId, watchlistId = null) {
+  previewExternalItem = null;
   selectedTickerId = tickerId;
-  document.querySelectorAll('.ticker-row.selected').forEach(n => n.classList.remove('selected'));
+  document.querySelectorAll('.ticker-row.selected, .tv-result-row.selected').forEach(n => n.classList.remove('selected'));
   const activeRow = document.querySelector(`.ticker-row[data-ticker-id="${CSS.escape(tickerId)}"]`);
   if (activeRow) activeRow.classList.add('selected');
   if (state.settings.mode === 'preview') {
@@ -1688,10 +1776,76 @@ function selectTicker(tickerId, watchlistId = null) {
   }
 }
 
+function findItemByFullSymbol(fullSymbol, preferredWatchlistId = null) {
+  const upper = String(fullSymbol || '').toUpperCase();
+  if (!upper) return null;
+  if (preferredWatchlistId) {
+    const wl = state.watchlists.find(w => w.id === preferredWatchlistId);
+    const hit = wl?.items.find(i => i.fullSymbol.toUpperCase() === upper);
+    if (hit) return { watchlist: wl, item: hit };
+  }
+  for (const wl of state.watchlists) {
+    const hit = wl.items.find(i => i.fullSymbol.toUpperCase() === upper);
+    if (hit) return { watchlist: wl, item: hit };
+  }
+  return null;
+}
+
 function renderPreviewPane(preferredWatchlistId = null) {
   if (state.settings.mode !== 'preview') return;
 
   let found = findTicker(selectedTickerId, preferredWatchlistId);
+  if (found) {
+    previewExternalItem = null;
+  } else if (previewExternalItem) {
+    const activeWlId = state.activeView === 'all' ? null : getActiveWatchlist()?.id;
+    const promoted = findItemByFullSymbol(previewExternalItem.fullSymbol, activeWlId);
+    if (promoted) {
+      found = promoted;
+      selectedTickerId = promoted.item.id;
+      previewExternalItem = null;
+    } else {
+      const ext = previewExternalItem;
+      el.previewSymbol.textContent = ext.symbol;
+      if (ext.exchange) {
+        el.previewExchange.textContent = ext.exchange;
+        el.previewExchange.title = ext.exchangeLabel || ext.exchange;
+        el.previewExchange.classList.remove('hidden');
+      } else {
+        el.previewExchange.classList.add('hidden');
+      }
+      const descParts = [ext.description || ext.fullSymbol];
+      if (ext.typeLabel) descParts.push(ext.typeLabel);
+      if (ext.currency) descParts.push(ext.currency);
+      el.previewDesc.textContent = descParts.join(' · ');
+
+      el.previewFlagBtn.classList.add('hidden');
+      el.previewEditBtn.classList.add('hidden');
+      el.previewLiveQuote.classList.add('hidden');
+      const { targetName } = getQuickAddTarget();
+      el.previewAddBtn.classList.remove('hidden');
+      el.previewAddBtn.title = `Add ${ext.fullSymbol} to “${targetName}”`;
+      el.previewAddBtn.setAttribute('aria-label', `Add ${ext.fullSymbol} to ${targetName}`);
+
+      el.previewLaunchLink.href = buildTradingViewUrl(ext.fullSymbol, state.settings);
+      el.previewLaunchLink.title = `Open ${ext.fullSymbol} in TradingView`;
+      el.previewLaunchLink.setAttribute('aria-label', `Open ${ext.fullSymbol} in TradingView`);
+      if (state.settings.tabBehavior === 'reuse') {
+        el.previewLaunchLink.target = 'tv_tracker_chart';
+        el.previewLaunchLink.removeAttribute('rel');
+      } else {
+        el.previewLaunchLink.target = '_blank';
+        el.previewLaunchLink.rel = 'noopener noreferrer';
+      }
+
+      chartPreview.render(ext.fullSymbol, {
+        theme: state.settings.theme,
+        interval: state.settings.defaultInterval || 'D',
+      });
+      return;
+    }
+  }
+
   if (!found) {
     const visible = getVisibleFlatRows();
     if (visible.length > 0) {
@@ -1707,9 +1861,12 @@ function renderPreviewPane(preferredWatchlistId = null) {
     el.previewExchange.textContent = '';
     el.previewExchange.classList.add('hidden');
     el.previewDesc.textContent = 'Select a ticker to preview its chart';
+    el.previewFlagBtn.classList.remove('hidden');
     el.previewFlagBtn.removeAttribute('data-flag');
     el.previewFlagBtn.textContent = '';
     el.previewFlagBtn.appendChild(createFlagSvg(14));
+    el.previewEditBtn.classList.remove('hidden');
+    el.previewAddBtn.classList.add('hidden');
     el.previewLiveQuote.classList.add('hidden');
     el.previewLaunchLink.href = normalizeChartBaseUrl(state.settings.chartBaseUrl);
     el.previewLaunchLink.title = 'Open in TradingView';
@@ -1719,9 +1876,13 @@ function renderPreviewPane(preferredWatchlistId = null) {
   }
 
   const { watchlist, item } = found;
+  el.previewFlagBtn.classList.remove('hidden');
+  el.previewEditBtn.classList.remove('hidden');
+  el.previewAddBtn.classList.add('hidden');
   el.previewSymbol.textContent = item.symbol;
   if (item.exchange) {
     el.previewExchange.textContent = item.exchange;
+    el.previewExchange.removeAttribute('title');
     el.previewExchange.classList.remove('hidden');
   } else {
     el.previewExchange.classList.add('hidden');
@@ -2170,6 +2331,30 @@ function setFieldError(errEl, inputEl, msg) {
   }
 }
 
+function getQuickAddTarget() {
+  if (state.activeView === 'all') {
+    const wlId = (el.quickAddSectionSelect.value || '').replace(/^wl::/, '');
+    const targetWl = state.watchlists.find(w => w.id === wlId) || state.watchlists[0];
+    const preferred = quickAddSectionByWatchlist[targetWl.id];
+    const targetSectionId = (preferred && targetWl.sections.some(s => s.id === preferred))
+      ? preferred
+      : targetWl.sections[0].id;
+    return { targetWl, targetSectionId, targetName: targetWl.name };
+  }
+
+  const targetWl = getActiveWatchlist();
+  let targetSectionId = el.quickAddSectionSelect.value;
+  if (!targetWl.sections.some(s => s.id === targetSectionId)) {
+    targetSectionId = targetWl.sections[0].id;
+  }
+  const sec = targetWl.sections.find(s => s.id === targetSectionId);
+  return {
+    targetWl,
+    targetSectionId,
+    targetName: sec ? sec.name : targetWl.name,
+  };
+}
+
 function handleQuickAddSubmit(e) {
   e.preventDefault();
   setFieldError(el.quickAddError, el.quickAddInput, '');
@@ -2179,20 +2364,7 @@ function handleQuickAddSubmit(e) {
     return;
   }
 
-  let targetWl = getActiveWatchlist();
-  let targetSectionId = el.quickAddSectionSelect.value;
-
-  if (state.activeView === 'all') {
-    const wlId = targetSectionId.replace(/^wl::/, '');
-    targetWl = state.watchlists.find(w => w.id === wlId) || state.watchlists[0];
-    const preferred = quickAddSectionByWatchlist[targetWl.id];
-    targetSectionId = (preferred && targetWl.sections.some(s => s.id === preferred))
-      ? preferred
-      : targetWl.sections[0].id;
-  } else if (!targetWl.sections.some(s => s.id === targetSectionId)) {
-    targetSectionId = targetWl.sections[0].id;
-  }
-
+  const { targetWl, targetSectionId } = getQuickAddTarget();
   const { addedCount, invalid } = addTickersToTarget(raw, targetWl, targetSectionId);
   if (addedCount > 0) {
     el.quickAddInput.value = '';
@@ -2205,6 +2377,577 @@ function handleQuickAddSubmit(e) {
       `Couldn’t parse “${invalid[0]}”. Enter symbols like NASDAQ:NVDA, BTCUSDT, or a TradingView URL.`
     );
   }
+}
+
+// ============================================================================
+// Live TradingView Symbol Search
+// ============================================================================
+
+function syncSearchInputChrome() {
+  const hasValue = Boolean(el.searchInput.value);
+  if (el.searchClearBtn) el.searchClearBtn.classList.toggle('hidden', !hasValue);
+  if (el.searchKbdHint) el.searchKbdHint.classList.toggle('hidden', hasValue);
+}
+
+function resetTvSearchState() {
+  tvSearchState.requestSeq += 1;
+  tvSearchState.query = '';
+  tvSearchState.searchType = '';
+  tvSearchState.loading = false;
+  tvSearchState.loadingMore = false;
+  tvSearchState.error = null;
+  tvSearchState.items = [];
+  tvSearchState.remaining = 0;
+  tvSearchState.visibleLimit = 15;
+  tvSearchState.nextStart = 0;
+  if (el.tvSearchLiveStatus) el.tvSearchLiveStatus.textContent = '';
+}
+
+function clearSearch({ focus = false } = {}) {
+  clearTimeout(tvSearchDebounceId);
+  tvSearchDebounceId = null;
+  tvSearchClient.abort();
+  searchQuery = '';
+  el.searchInput.value = '';
+  resetTvSearchState();
+  syncSearchInputChrome();
+  renderAll();
+  if (focus) el.searchInput.focus();
+}
+
+function scheduleTvSearch(rawQuery, { immediate = false, searchType = tvSearchState.searchType } = {}) {
+  clearTimeout(tvSearchDebounceId);
+  tvSearchDebounceId = null;
+  const q = String(rawQuery || '').trim();
+
+  if (!q) {
+    tvSearchClient.abort();
+    resetTvSearchState();
+    renderTvSearchResults();
+    renderSubbar();
+    return;
+  }
+
+  tvSearchState.requestSeq += 1;
+  tvSearchClient.abort();
+  tvSearchState.query = q;
+  tvSearchState.searchType = searchType;
+  tvSearchState.loading = true;
+  tvSearchState.loadingMore = false;
+  tvSearchState.error = null;
+  tvSearchState.items = [];
+  tvSearchState.remaining = 0;
+  tvSearchState.visibleLimit = 15;
+  tvSearchState.nextStart = 0;
+
+  renderTvSearchResults();
+  renderSubbar();
+
+  const run = () => {
+    tvSearchDebounceId = null;
+    executeTvSearch(q, searchType, 0, false);
+  };
+
+  if (immediate) {
+    run();
+  } else {
+    tvSearchDebounceId = setTimeout(run, 220);
+  }
+}
+
+async function executeTvSearch(q, searchType, start = 0, append = false) {
+  const seq = ++tvSearchState.requestSeq;
+  try {
+    const res = await tvSearchClient.search(q, { searchType, start });
+    if (seq !== tvSearchState.requestSeq || q !== searchQuery) return;
+
+    if (append) {
+      const existingKeys = new Set(tvSearchState.items.map(it => it.fullSymbol.toUpperCase()));
+      const fresh = res.items.filter(it => !existingKeys.has(it.fullSymbol.toUpperCase()));
+      tvSearchState.items = tvSearchState.items.concat(fresh);
+      tvSearchState.visibleLimit = Math.min(tvSearchState.items.length, tvSearchState.visibleLimit + 15);
+    } else {
+      tvSearchState.items = res.items;
+    }
+
+    tvSearchState.remaining = res.remaining;
+    tvSearchState.nextStart = res.nextStart;
+    tvSearchState.loading = false;
+    tvSearchState.loadingMore = false;
+    tvSearchState.error = null;
+
+    if (el.tvSearchLiveStatus) {
+      const count = tvSearchState.items.length;
+      if (count === 0) {
+        el.tvSearchLiveStatus.textContent = `No TradingView symbols found for ${q}.`;
+      } else {
+        const suffix = tvSearchState.remaining > 0 ? ' or more' : '';
+        el.tvSearchLiveStatus.textContent = `${formatCount(count)}${suffix} TradingView results for ${q}.`;
+      }
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    if (seq !== tvSearchState.requestSeq || q !== searchQuery) return;
+
+    tvSearchState.loading = false;
+    tvSearchState.loadingMore = false;
+    tvSearchState.error = err?.message || 'Unable to reach TradingView search right now.';
+
+    if (el.tvSearchLiveStatus) {
+      el.tvSearchLiveStatus.textContent = `TradingView search failed for ${q}.`;
+    }
+  }
+
+  renderTvSearchResults();
+  renderSubbar();
+}
+
+function handleShowMoreTvResults() {
+  if (tvSearchState.visibleLimit < tvSearchState.items.length) {
+    tvSearchState.visibleLimit += 15;
+    renderTvSearchResults();
+    return;
+  }
+  if (tvSearchState.remaining > 0 && !tvSearchState.loadingMore) {
+    tvSearchState.loadingMore = true;
+    renderTvSearchResults();
+    executeTvSearch(tvSearchState.query, tvSearchState.searchType, tvSearchState.nextStart, true);
+  }
+}
+
+function launchExternalTradingView(fullSymbol) {
+  if (!fullSymbol) return;
+  const url = buildTradingViewUrl(fullSymbol, state.settings);
+  const useNewTab = isStandalonePwa() || state.settings.tabBehavior !== 'reuse';
+  const target = useNewTab ? '_blank' : 'tv_tracker_chart';
+  const features = useNewTab ? 'noopener,noreferrer' : '';
+  const win = window.open(url, target, features);
+  if (win && !useNewTab) {
+    try { win.focus(); } catch { /* cross-origin focus optional */ }
+  }
+}
+
+function openTradingViewResultPreview(result) {
+  if (!result) return;
+  const activeWlId = state.activeView === 'all' ? null : getActiveWatchlist()?.id;
+  const existing = findItemByFullSymbol(result.fullSymbol, activeWlId);
+  if (existing) {
+    previewExternalItem = null;
+    selectedTickerId = existing.item.id;
+  } else {
+    previewExternalItem = result;
+    selectedTickerId = null;
+  }
+  quotesTableMode = false;
+  state.settings.mode = 'preview';
+  save();
+  renderAll();
+}
+
+function addTradingViewResult(result) {
+  if (!result) return;
+  const { targetWl, targetSectionId } = getQuickAddTarget();
+  const norm = normalizeSymbol(result.fullSymbol);
+  if (!norm) return;
+
+  const existing = targetWl.items.find(i => i.fullSymbol.toUpperCase() === norm.fullSymbol.toUpperCase());
+  if (existing) {
+    previewExternalItem = null;
+    selectedTickerId = existing.id;
+    renderAll();
+    scrollRowIntoView(existing.id);
+    showToast(`${existing.fullSymbol} is already in ${targetWl.name}`);
+    return;
+  }
+
+  // Strictly emit only the exact 11 keys permitted by firestore.rules isValidTickerItem.
+  const item = {
+    id: createId('tk'),
+    fullSymbol: norm.fullSymbol.slice(0, 120),
+    exchange: norm.exchange.slice(0, 60),
+    symbol: norm.symbol.slice(0, 100),
+    description: String(result.description || '').trim().slice(0, 500),
+    sectionId: targetSectionId,
+    flag: null,
+    tags: [],
+    notes: '',
+    createdAt: new Date().toISOString(),
+    lastOpenedAt: null,
+  };
+
+  targetWl.items.push(item);
+  const sec = targetWl.sections.find(s => s.id === targetSectionId);
+  if (sec) sec.collapsed = false;
+  setPreferredAddSection(targetWl.id, targetSectionId);
+  previewExternalItem = null;
+  selectedTickerId = item.id;
+  save();
+  renderAll();
+  quoteManager.refreshForItems([item], { force: false });
+
+  showToast(`Added ${item.fullSymbol} to ${sec ? sec.name : targetWl.name}`, {
+    tone: 'success',
+    actionLabel: 'Undo',
+    onAction: () => {
+      const idx = targetWl.items.findIndex(i => i.id === item.id);
+      if (idx !== -1) {
+        targetWl.items.splice(idx, 1);
+        if (selectedTickerId === item.id) selectedTickerId = null;
+        save();
+        renderAll();
+      }
+    },
+  });
+}
+
+function renderTvSearchResults() {
+  if (!el.tvSearchResultsHost || !el.quotesTvSearchHost) return;
+
+  if (!searchQuery) {
+    el.tvSearchResultsHost.textContent = '';
+    el.quotesTvSearchHost.textContent = '';
+    el.quotesTvSearchHost.classList.add('hidden');
+    return;
+  }
+
+  const host = quotesTableMode ? el.quotesTvSearchHost : el.tvSearchResultsHost;
+  const otherHost = quotesTableMode ? el.tvSearchResultsHost : el.quotesTvSearchHost;
+  otherHost.textContent = '';
+  if (quotesTableMode) {
+    el.quotesTvSearchHost.classList.remove('hidden');
+  } else {
+    el.quotesTvSearchHost.classList.add('hidden');
+  }
+
+  const { targetWl, targetName } = getQuickAddTarget();
+  const isCollapsed = quotesTableMode && quotesTvCollapsed;
+
+  const section = document.createElement('section');
+  section.className = isCollapsed ? 'section-block tv-search-section collapsed' : 'section-block tv-search-section';
+  section.id = 'tvSearchSection';
+  section.setAttribute('aria-label', 'TradingView symbol search results');
+
+  // Header
+  const header = document.createElement('div');
+  header.className = 'section-header tv-search-header';
+
+  const heading = document.createElement('h2');
+  heading.className = 'section-heading tv-search-heading';
+  heading.appendChild(createSvgIcon(['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.35-4.35'], 13));
+
+  const title = document.createElement('span');
+  title.className = 'section-title';
+  title.setAttribute('translate', 'no');
+  title.textContent = 'TradingView';
+  heading.appendChild(title);
+
+  const count = document.createElement('span');
+  count.className = 'section-count';
+  if (tvSearchState.loading && tvSearchState.items.length === 0) {
+    count.textContent = 'Searching…';
+  } else if (tvSearchState.error) {
+    count.textContent = 'Offline';
+  } else if (tvSearchState.remaining > 0) {
+    count.textContent = `${formatCount(tvSearchState.items.length)}+`;
+  } else {
+    count.textContent = formatCount(tvSearchState.items.length);
+  }
+  heading.appendChild(count);
+  header.appendChild(heading);
+
+  if (quotesTableMode) {
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'btn btn-ghost btn-sm tv-collapse-btn';
+    toggleBtn.setAttribute('aria-expanded', String(!quotesTvCollapsed));
+    toggleBtn.textContent = quotesTvCollapsed ? 'Show Results' : 'Hide';
+    toggleBtn.addEventListener('click', () => {
+      quotesTvCollapsed = !quotesTvCollapsed;
+      renderTvSearchResults();
+    });
+    header.appendChild(toggleBtn);
+  }
+  section.appendChild(header);
+
+  if (!isCollapsed) {
+    // Category filter bar
+    const catBar = document.createElement('div');
+    catBar.className = 'tv-category-bar';
+    catBar.setAttribute('role', 'group');
+    catBar.setAttribute('aria-label', 'Filter TradingView results by asset class');
+
+    for (const cat of TV_SEARCH_CATEGORIES) {
+      const isActive = tvSearchState.searchType === cat.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = isActive ? 'tv-cat-btn active' : 'tv-cat-btn';
+      btn.setAttribute('aria-pressed', String(isActive));
+      btn.textContent = cat.label;
+      btn.addEventListener('click', () => {
+        if (tvSearchState.searchType === cat.id) return;
+        scheduleTvSearch(searchQuery, { immediate: true, searchType: cat.id });
+      });
+      catBar.appendChild(btn);
+    }
+    section.appendChild(catBar);
+
+    // Body
+    const body = document.createElement('div');
+    body.className = 'tv-search-body';
+
+    if (tvSearchState.loading && tvSearchState.items.length === 0) {
+      for (let i = 0; i < 4; i++) {
+        const sk = document.createElement('div');
+        sk.className = 'tv-skeleton-row';
+        sk.setAttribute('aria-hidden', 'true');
+        body.appendChild(sk);
+      }
+    } else if (tvSearchState.error) {
+      const errWrap = document.createElement('div');
+      errWrap.className = 'tv-search-error';
+      const errMsg = document.createElement('span');
+      errMsg.textContent = 'Couldn’t load TradingView results right now.';
+      errWrap.appendChild(errMsg);
+
+      const errActions = document.createElement('div');
+      errActions.className = 'tv-search-error-actions';
+
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'btn btn-ghost btn-sm';
+      retryBtn.textContent = 'Retry';
+      retryBtn.addEventListener('click', () => {
+        scheduleTvSearch(searchQuery, { immediate: true, searchType: tvSearchState.searchType });
+      });
+      errActions.appendChild(retryBtn);
+
+      const directNorm = normalizeSymbol(searchQuery);
+      if (directNorm) {
+        const directLink = document.createElement('a');
+        directLink.className = 'btn btn-primary btn-sm';
+        directLink.href = buildTradingViewUrl(directNorm.fullSymbol, state.settings);
+        if (state.settings.tabBehavior === 'reuse') {
+          directLink.target = 'tv_tracker_chart';
+        } else {
+          directLink.target = '_blank';
+          directLink.rel = 'noopener noreferrer';
+        }
+        directLink.textContent = `Open ${directNorm.fullSymbol} on TradingView ↗`;
+        errActions.appendChild(directLink);
+      }
+
+      errWrap.appendChild(errActions);
+      body.appendChild(errWrap);
+    } else if (tvSearchState.items.length === 0) {
+      const emptyWrap = document.createElement('div');
+      emptyWrap.className = 'tv-search-empty';
+      const emptyMsg = document.createElement('span');
+      emptyMsg.textContent = `No TradingView symbols found for “${searchQuery}”.`;
+      emptyWrap.appendChild(emptyMsg);
+
+      if (tvSearchState.searchType) {
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'btn btn-ghost btn-sm';
+        resetBtn.textContent = 'Search all categories';
+        resetBtn.addEventListener('click', () => {
+          scheduleTvSearch(searchQuery, { immediate: true, searchType: '' });
+        });
+        emptyWrap.appendChild(resetBtn);
+      }
+      body.appendChild(emptyWrap);
+    } else {
+      const visibleItems = tvSearchState.items.slice(0, tvSearchState.visibleLimit);
+      for (const res of visibleItems) {
+        const row = document.createElement('div');
+        row.className = 'tv-result-row';
+        if (
+          !quotesTableMode &&
+          state.settings.mode === 'preview' &&
+          previewExternalItem &&
+          previewExternalItem.fullSymbol.toUpperCase() === res.fullSymbol.toUpperCase()
+        ) {
+          row.classList.add('selected');
+        }
+
+        const tvUrl = buildTradingViewUrl(res.fullSymbol, state.settings);
+        const link = document.createElement('a');
+        link.className = 'ticker-main-link';
+        link.href = tvUrl;
+        if (state.settings.tabBehavior === 'reuse') {
+          link.target = 'tv_tracker_chart';
+        } else {
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        }
+
+        const ident = document.createElement('span');
+        ident.className = 'ticker-identity';
+
+        const symSpan = document.createElement('span');
+        symSpan.className = 'ticker-symbol';
+        symSpan.setAttribute('translate', 'no');
+        symSpan.textContent = res.symbol;
+        ident.appendChild(symSpan);
+
+        if (res.exchange) {
+          const exSpan = document.createElement('span');
+          exSpan.className = 'exchange-pill';
+          exSpan.setAttribute('translate', 'no');
+          exSpan.title = res.exchangeLabel || res.exchange;
+          exSpan.textContent = res.exchange;
+          ident.appendChild(exSpan);
+        }
+        link.appendChild(ident);
+
+        const details = document.createElement('span');
+        details.className = 'ticker-details';
+
+        if (res.description) {
+          const descSpan = document.createElement('span');
+          descSpan.className = 'ticker-desc';
+          descSpan.textContent = res.description;
+          details.appendChild(descSpan);
+        }
+
+        if (res.typeLabel || res.currency || res.contractNote) {
+          const metaPills = document.createElement('span');
+          metaPills.className = 'tv-meta-pills';
+          if (res.typeLabel) {
+            const typePill = document.createElement('span');
+            typePill.className = 'tv-type-pill';
+            typePill.textContent = res.typeLabel;
+            metaPills.appendChild(typePill);
+          }
+          if (res.currency) {
+            const ccyPill = document.createElement('span');
+            ccyPill.className = 'tv-type-pill';
+            ccyPill.setAttribute('translate', 'no');
+            ccyPill.textContent = res.currency;
+            metaPills.appendChild(ccyPill);
+          }
+          if (res.contractNote) {
+            const notePill = document.createElement('span');
+            notePill.className = 'tv-type-pill';
+            notePill.textContent = res.contractNote;
+            metaPills.appendChild(notePill);
+          }
+          details.appendChild(metaPills);
+        }
+
+        link.appendChild(details);
+
+        link.addEventListener('click', (e) => {
+          const isModifiedClick = e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1;
+          if (!quotesTableMode && state.settings.mode === 'preview' && !isModifiedClick) {
+            e.preventDefault();
+            openTradingViewResultPreview(res);
+          }
+        });
+        link.addEventListener('dblclick', (e) => {
+          if (!quotesTableMode && state.settings.mode === 'preview') {
+            e.preventDefault();
+            launchExternalTradingView(res.fullSymbol);
+          }
+        });
+
+        row.appendChild(link);
+
+        // Actions
+        const actions = document.createElement('div');
+        actions.className = 'row-actions';
+
+        const previewBtn = document.createElement('button');
+        previewBtn.type = 'button';
+        previewBtn.className = 'icon-btn icon-btn-sm row-secondary-action';
+        previewBtn.title = `Preview ${res.fullSymbol} chart`;
+        previewBtn.setAttribute('aria-label', `Preview chart for ${res.fullSymbol}`);
+        previewBtn.appendChild(createSvgIcon(['M3 3v18h18', 'M7 15l4-4 3 3 5-6'], 14));
+        previewBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openTradingViewResultPreview(res);
+        });
+        actions.appendChild(previewBtn);
+
+        const existingInTarget = targetWl?.items.find(
+          i => i.fullSymbol.toUpperCase() === res.fullSymbol.toUpperCase()
+        );
+        if (existingInTarget) {
+          const inListBtn = document.createElement('button');
+          inListBtn.type = 'button';
+          inListBtn.className = 'tv-in-list-btn';
+          inListBtn.title = `Already in “${targetWl.name}” — click to jump to row`;
+          inListBtn.setAttribute('aria-label', `${res.fullSymbol} is already in ${targetWl.name}. Jump to row`);
+          inListBtn.textContent = 'In list';
+          inListBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (quotesTableMode) {
+              quotesTableMode = false;
+              renderAll();
+            }
+            selectTicker(existingInTarget.id, targetWl.id);
+            scrollRowIntoView(existingInTarget.id);
+          });
+          actions.appendChild(inListBtn);
+        } else {
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'tv-add-btn';
+          addBtn.title = `Add ${res.fullSymbol} to “${targetName}”`;
+          addBtn.setAttribute('aria-label', `Add ${res.fullSymbol} to ${targetName}`);
+          addBtn.appendChild(createSvgIcon(['M12 5v14', 'M5 12h14'], 12));
+          const addLbl = document.createElement('span');
+          addLbl.className = 'tv-add-label';
+          addLbl.textContent = 'Add';
+          addBtn.appendChild(addLbl);
+          addBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            addTradingViewResult(res);
+          });
+          actions.appendChild(addBtn);
+        }
+
+        const openLink = document.createElement('a');
+        openLink.className = 'launch-pill';
+        openLink.href = tvUrl;
+        if (state.settings.tabBehavior === 'reuse') {
+          openLink.target = 'tv_tracker_chart';
+        } else {
+          openLink.target = '_blank';
+          openLink.rel = 'noopener noreferrer';
+        }
+        openLink.title = `Open ${res.fullSymbol} on TradingView`;
+        openLink.setAttribute('aria-label', `Open ${res.fullSymbol} on TradingView`);
+        const openLbl = document.createElement('span');
+        openLbl.textContent = 'Chart';
+        openLink.appendChild(openLbl);
+        openLink.appendChild(createSvgIcon(['M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6', 'M15 3h6v6', 'M10 14L21 3'], 12));
+        actions.appendChild(openLink);
+
+        row.appendChild(actions);
+        body.appendChild(row);
+      }
+    }
+
+    section.appendChild(body);
+
+    const hasMore = tvSearchState.visibleLimit < tvSearchState.items.length || tvSearchState.remaining > 0;
+    if (!tvSearchState.error && tvSearchState.items.length > 0 && hasMore) {
+      const footer = document.createElement('div');
+      footer.className = 'tv-search-footer';
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'tv-load-more-btn';
+      moreBtn.disabled = tvSearchState.loadingMore;
+      moreBtn.textContent = tvSearchState.loadingMore ? 'Loading more…' : 'Show more results';
+      moreBtn.addEventListener('click', handleShowMoreTvResults);
+      footer.appendChild(moreBtn);
+      section.appendChild(footer);
+    }
+  }
+
+  host.textContent = '';
+  host.appendChild(section);
 }
 
 function deleteTickerWithUndo(watchlistId, tickerId) {
@@ -2905,10 +3648,8 @@ function handleGlobalKeydown(e) {
     if (inInput) {
       e.target.blur();
     } else if (searchQuery || activeFlagFilter) {
-      searchQuery = '';
-      el.searchInput.value = '';
       activeFlagFilter = null;
-      renderAll();
+      clearSearch();
     }
     return;
   }
@@ -3135,6 +3876,7 @@ function wireEvents() {
 
   el.searchInput.addEventListener('input', () => {
     searchQuery = el.searchInput.value.trim();
+    syncSearchInputChrome();
     renderSubbar();
     if (quotesTableMode) {
       renderQuotesTableView();
@@ -3142,6 +3884,56 @@ function wireEvents() {
       renderTickerList();
     }
     syncStateToUrl();
+    scheduleTvSearch(searchQuery);
+  });
+
+  el.searchInput.addEventListener('search', () => {
+    if (!el.searchInput.value.trim() && searchQuery) {
+      clearSearch({ focus: document.activeElement === el.searchInput });
+    }
+  });
+
+  el.searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (searchQuery || el.searchInput.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        clearSearch({ focus: true });
+      }
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      if (e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      if (searchQuery && tvSearchDebounceId) {
+        scheduleTvSearch(searchQuery, { immediate: true, searchType: tvSearchState.searchType });
+      }
+      const firstResult = document.querySelector(
+        quotesTableMode
+          ? '#quotesTvSearchHost .tv-result-row .ticker-main-link'
+          : '#tickerListContainer .ticker-row .ticker-main-link, #tvSearchResultsHost .tv-result-row .ticker-main-link'
+      );
+      if (firstResult) firstResult.focus();
+      return;
+    }
+
+    if (e.key === 'ArrowDown' && searchQuery) {
+      const firstResult = document.querySelector(
+        quotesTableMode
+          ? '#quotesTvSearchHost .tv-result-row .ticker-main-link'
+          : '#tickerListContainer .ticker-row .ticker-main-link, #tvSearchResultsHost .tv-result-row .ticker-main-link'
+      );
+      if (firstResult) {
+        e.preventDefault();
+        firstResult.focus();
+      }
+    }
+  });
+
+  el.searchClearBtn?.addEventListener('click', () => {
+    clearSearch({ focus: true });
   });
 
   el.modeDirectBtn.addEventListener('click', () => {
@@ -3185,6 +3977,7 @@ function wireEvents() {
       setPreferredAddSection(wl.id, el.quickAddSectionSelect.value);
     }
     updateQuickAddPlaceholder();
+    if (searchQuery) renderTvSearchResults();
   });
   el.addSectionBtn.addEventListener('click', createNewSection);
   el.reuseTabToggle.addEventListener('change', () => {
@@ -3193,6 +3986,7 @@ function wireEvents() {
     renderSubbar();
     renderTickerList();
     renderPreviewPane();
+    if (searchQuery) renderTvSearchResults();
   });
   el.sortSelect.addEventListener('change', () => {
     state.settings.sortBy = el.sortSelect.value;
@@ -3215,6 +4009,9 @@ function wireEvents() {
   el.previewEditBtn.addEventListener('click', () => {
     const found = findTicker(selectedTickerId);
     if (found) openEditTickerDialog(found.watchlist.id, found.item.id);
+  });
+  el.previewAddBtn?.addEventListener('click', () => {
+    if (previewExternalItem) addTradingViewResult(previewExternalItem);
   });
   el.previewLaunchLink.addEventListener('click', () => {
     const found = findTicker(selectedTickerId);
@@ -3541,6 +4338,9 @@ async function init() {
   state = await persistence.load();
   applyInitialUrlParams();
   renderAll();
+  if (searchQuery) {
+    scheduleTvSearch(searchQuery, { immediate: true });
+  }
   updateInstallUi();
   registerServiceWorker();
   await cloudSync.init(() => state);

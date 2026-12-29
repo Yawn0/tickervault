@@ -16,6 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://s3.tradingview.com" crossorigin />
+  <link rel="preconnect" href="https://symbol-search.tradingview.com" crossorigin />
   <link rel="preconnect" href="https://api.binance.com" crossorigin />
   <link rel="preconnect" href="https://biquote.io" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -159,21 +160,27 @@
           </div>
         </div>
 
-        <div class="topbar-center">
+        <search class="topbar-center" aria-label="Search watchlist and TradingView">
           <div class="search-field">
+            <label for="searchInput" class="sr-only">Filter watchlist and search TradingView symbols</label>
             <svg class="search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <input
               type="search"
               id="searchInput"
               name="filter"
-              aria-label="Filter tickers by symbol, exchange, description, or tag"
-              placeholder="Filter symbol, exchange, tag…"
+              placeholder="Filter list or TradingView…"
               autocomplete="off"
+              autocorrect="off"
+              autocapitalize="none"
               spellcheck="false"
+              enterkeyhint="search"
             />
-            <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+            <button type="button" class="search-clear-btn hidden" id="searchClearBtn" aria-label="Clear search" title="Clear search (Esc)">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+            <kbd class="kbd-hint" id="searchKbdHint" aria-hidden="true">/</kbd>
           </div>
-        </div>
+        </search>
 
         <div class="topbar-right">
           <div class="segmented-control" role="group" aria-label="Workspace view mode">
@@ -260,6 +267,8 @@
           <!-- Sections & Ticker Rows -->
           <div class="ticker-list-scroll" id="tickerListScroll" tabindex="0" aria-label="Watchlist tickers">
             <div id="tickerListContainer"></div>
+            <div id="tvSearchResultsHost" class="tv-search-host"></div>
+            <div id="tvSearchLiveStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
           </div>
         </main>
 
@@ -291,6 +300,10 @@
               </div>
             </div>
             <div class="preview-actions">
+              <button type="button" class="btn btn-primary btn-sm hidden" id="previewAddBtn" title="Add to watchlist" aria-label="Add symbol to watchlist">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>Add</span>
+              </button>
               <a class="btn btn-primary btn-sm" id="previewLaunchLink" href="https://www.tradingview.com/chart/" target="tv_tracker_chart" aria-label="Open in TradingView" title="Open in TradingView">
                 <span class="preview-launch-label">Open in <span translate="no">TradingView</span></span>
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
@@ -318,6 +331,7 @@
           <span class="hint-text">Live prices, daily change, open, high, and low from <span translate="no">TradingView</span> across all exchanges (US, Milan, Euronext, Forex, Crypto, Indices).</span>
           <button type="button" class="btn btn-ghost btn-sm" id="backToListBtn">Back to Watchlist</button>
         </div>
+        <div class="quotes-tv-search-host hidden" id="quotesTvSearchHost"></div>
         <div class="quotes-table-mount" id="quotesTableMount"></div>
       </section>
     </div>
@@ -601,7 +615,7 @@
         <div><dt><kbd>P</kbd></dt><dd>Toggle Split Chart view</dd></div>
         <div><dt><kbd>[</kbd></dt><dd>Toggle left watchlists sidebar</dd></div>
         <div><dt><kbd>R</kbd></dt><dd>Refresh live ticker quotes</dd></div>
-        <div><dt><kbd>/</kbd></dt><dd>Focus search filter</dd></div>
+        <div><dt><kbd>/</kbd></dt><dd>Focus search (list &amp; <span translate="no">TradingView</span>)</dd></div>
         <div><dt><kbd>A</kbd></dt><dd>Focus add ticker bar</dd></div>
         <div><dt><kbd>E</kbd></dt><dd>Edit notes and details of selected ticker</dd></div>
         <div><dt><kbd>I</kbd></dt><dd>Open Import from <span translate="no">TradingView</span> dialog</dd></div>

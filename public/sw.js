@@ -4,7 +4,7 @@
  * interfering with Firebase Auth (/__/auth/*), Firestore, quote APIs, or TradingView.
  */
 
-const CACHE_NAME = 'tickervault-shell-v1';
+const CACHE_NAME = 'tickervault-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -22,6 +22,7 @@ const SHELL_ASSETS = [
   '/js/quotes.js',
   '/js/extractor.js',
   '/js/chart-widget.js',
+  '/js/tv-search.js',
 ];
 
 self.addEventListener('install', (event) => {
